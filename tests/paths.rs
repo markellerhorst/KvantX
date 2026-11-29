@@ -40,3 +40,28 @@ fn the_audit_trail_of_a_project_lies_next_to_the_project() {
         Path::new("/data/run1.audit.log")
     );
 }
+
+#[test]
+fn test_programs_in_the_newer_cargo_layout_resolve_to_the_project_root() {
+    let root = Path::new("/work/kvantx");
+    for exe in [
+        "/work/kvantx/target/debug/build/kvantx/0123abcd/out/real_data-ff",
+        "/work/kvantx/target/release/kvantx",
+        "/work/kvantx/target/x86_64-pc-windows-msvc/release/kvantx.exe",
+        "/work/kvantx/target/debug/deps/audit-1a2b3c",
+    ] {
+        assert_eq!(paths::root_from_exe(Path::new(exe)), root, "{exe}");
+    }
+}
+
+#[test]
+fn an_installed_program_is_its_own_root_even_in_a_folder_called_target() {
+    assert_eq!(
+        paths::root_from_exe(Path::new("/opt/target/kvantx")),
+        Path::new("/opt/target")
+    );
+    assert_eq!(
+        paths::root_from_exe(Path::new("/x/target/data/kvantx")),
+        Path::new("/x/target/data")
+    );
+}

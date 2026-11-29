@@ -319,7 +319,7 @@ impl App {
             let a = self.anchor.min(self.samples.len() - 1);
             let (lo, hi) = (a.min(i), a.max(i));
             if !ctrl {
-                for s in &mut self.samples {
+                for s in self.samples.iter_mut() {
                     s.show = false;
                 }
             }
@@ -334,7 +334,7 @@ impl App {
                 self.sel_s = i;
             }
         } else {
-            for s in &mut self.samples {
+            for s in self.samples.iter_mut() {
                 s.show = false;
             }
             self.samples[i].show = true;

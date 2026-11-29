@@ -171,13 +171,7 @@ pub fn convert_in_memory(exe: &Path, raw: &Path) -> Result<Converted, String> {
             "unexpected converter output (not mzML); check `ThermoRawFileParser -h`".into(),
         );
     }
-    let version = base_cmd(exe)
-        .arg("-v")
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".into());
+    let version = converter_version(exe).unwrap_or_else(|_| "unknown".into());
     let exe_hash = hash_file(exe).unwrap_or_else(|_| "n/a".into());
     Ok(Converted {
         mzml: o.stdout,
@@ -188,22 +182,88 @@ pub fn convert_in_memory(exe: &Path, raw: &Path) -> Result<Converted, String> {
     })
 }
 
-/// Output of `ThermoRawFileParser -v` (used by the preferences "Test" button).
+/// Runs `cmd` and returns its exit status and at most 64 KiB of each output stream. The process is
+/// killed after `seconds`; nothing is read from it beyond the limit.
+fn run_limited(mut cmd: Command, seconds: u64) -> Result<(bool, Vec<u8>, Vec<u8>), String> {
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let (out, err) = match (child.stdout.take(), child.stderr.take()) {
+        (Some(o), Some(e)) => (o, e),
+        _ => return Err("the output of the program could not be captured".into()),
+    };
+    let t_out = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = out.take(64 * 1024).read_to_end(&mut buf);
+        buf
+    });
+    let t_err = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = err.take(64 * 1024).read_to_end(&mut buf);
+        buf
+    });
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("no answer within {seconds} seconds"));
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(30)),
+            Err(e) => return Err(e.to_string()),
+        }
+    };
+    Ok((
+        status.success(),
+        t_out.join().unwrap_or_default(),
+        t_err.join().unwrap_or_default(),
+    ))
+}
+
+/// A short version text from the output of a converter: its first line, if that line is brief, has a
+/// digit and does not look like usage text. Builds that do not know the option print their whole
+/// usage text instead, which must never reach the user interface or a project.
+#[must_use]
+pub fn version_line(output: &str) -> Option<String> {
+    let lines: Vec<&str> = output
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let first = *lines.first()?;
+    let lower = first.to_lowercase();
+    let looks_like_usage = lines.len() > 3
+        || first.chars().count() > 80
+        || lower.contains("usage")
+        || lower.contains("option")
+        || lower.starts_with('-');
+    if looks_like_usage || !first.chars().any(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some(first.to_string())
+}
+
+/// Version of the converter (used by the preferences "Test" button and recorded with every import).
+///
+/// Asks with `--version` and then `-v`. A converter that starts but does not report a version gives
+/// `Ok` with a note; one that cannot be started or does not answer within 20 seconds gives `Err`.
 pub fn converter_version(exe: &Path) -> Result<String, String> {
-    let mut cmd = base_cmd(exe);
-    cmd.arg("-v");
-    confine_to_temp(&mut cmd);
-    let o = cmd
-        .output()
-        .map_err(|e| format!("could not start {}: {}", exe.display(), e))?;
-    let out = String::from_utf8_lossy(&o.stdout).trim().to_string();
-    if !out.is_empty() {
-        return Ok(out);
+    for flag in ["--version", "-v"] {
+        let mut cmd = base_cmd(exe);
+        cmd.arg(flag);
+        confine_to_temp(&mut cmd);
+        let (_, out, err) =
+            run_limited(cmd, 20).map_err(|e| format!("could not run {}: {}", exe.display(), e))?;
+        if let Some(v) = version_line(&String::from_utf8_lossy(&out))
+            .or_else(|| version_line(&String::from_utf8_lossy(&err)))
+        {
+            return Ok(v);
+        }
     }
-    let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
-    if err.is_empty() {
-        Err("no version output".into())
-    } else {
-        Ok(err)
-    }
+    Ok("this build does not report its version".into())
 }

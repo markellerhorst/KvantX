@@ -14,6 +14,7 @@
 
 use kvantx::analysis::{alignment, integration, peaks, xic};
 use kvantx::domain::MzData;
+use kvantx::formats::input::{self, InputFormat};
 use kvantx::formats::mzml;
 use kvantx::formats::rawconv;
 use kvantx::formats::targets;
@@ -290,6 +291,31 @@ fn mzml_files_import_with_consistent_structure() {
         let data = mzml::parse_bytes(&name, &bytes)
             .unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
         assert_structure(&data, &name);
+    }
+}
+
+#[test]
+#[ignore = "needs private instrument data (docs/testdata/README.md)"]
+fn thermo_and_mzml_files_are_identified_by_their_content() {
+    for path in require_files("thermo_raw", "raw") {
+        let id = input::identify(&path).unwrap();
+        assert_eq!(
+            id.format,
+            Some(InputFormat::ThermoRaw),
+            "{}: {:?}",
+            path.display(),
+            id.evidence
+        );
+    }
+    for path in require_files("mzml", "mzml") {
+        let id = input::identify(&path).unwrap();
+        assert_eq!(
+            id.format,
+            Some(InputFormat::Mzml),
+            "{}: {:?}",
+            path.display(),
+            id.evidence
+        );
     }
 }
 

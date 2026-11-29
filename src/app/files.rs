@@ -1,8 +1,9 @@
 //! Import of files: `.raw`, `.mzML`, projects and target tables, in background threads.
 
-use crate::app::state::{App, Cell, FinishGuard, LoadInfo, Msg, Sample, has_extension};
+use crate::app::state::{App, Cell, FinishGuard, LoadInfo, Msg, Sample};
 use crate::domain::MzData;
 use crate::domain::types::{ImportInfo, ImportRoute, Kind};
+use crate::formats::input::{self, Identification, InputFormat};
 use crate::formats::mzml;
 use crate::formats::project::{self, RawSource};
 use crate::formats::rawconv;
@@ -19,11 +20,8 @@ impl App {
     /// Returns `false`, after setting a status message, if the import cannot be started.
     pub(crate) fn start_load(&mut self, ctx: &egui::Context, path: &str) -> bool {
         let raw = PathBuf::from(path);
-        if !raw.is_file() || !has_extension(&raw, "raw") {
-            self.status = format!(
-                "Only single Thermo .raw files are supported (not found or not a .raw file): {}",
-                path
-            );
+        if let Err(message) = Self::require_format(&raw, InputFormat::ThermoRaw) {
+            self.status = message;
             return false;
         }
         let trfp = match rawconv::find_trfp(&self.trfp_path) {
@@ -324,20 +322,61 @@ impl App {
     }
 
     // ---------------- mzML import and quick XIC ----------------
-    /// Imports `path` as mzML file or, otherwise, as Thermo `.raw` file.
+    /// Imports `path` in the way its content calls for (Thermo RAW or mzML). The name of the file
+    /// is not used to decide; if the content matches no supported format the message says why.
     pub(crate) fn start_load_any(&mut self, ctx: &egui::Context, path: &str) -> bool {
-        if path.to_lowercase().ends_with(".mzml") {
-            self.start_load_mzml(ctx, path)
-        } else {
-            self.start_load(ctx, path)
+        match input::identify(Path::new(path)) {
+            Ok(Identification {
+                format: Some(InputFormat::Mzml),
+                ..
+            }) => self.start_load_mzml(ctx, path),
+            Ok(Identification {
+                format: Some(InputFormat::ThermoRaw),
+                ..
+            }) => self.start_load(ctx, path),
+            Ok(Identification {
+                format: None,
+                evidence,
+            }) => {
+                self.status = format!(
+                    "{}: not imported ({}). Supported: Thermo RAW and mzML files.",
+                    path,
+                    evidence.join("; ")
+                );
+                false
+            }
+            Err(message) => {
+                self.status = message;
+                false
+            }
+        }
+    }
+
+    /// Checks that `path` is a file of the format `wanted`, by its content.
+    fn require_format(path: &Path, wanted: InputFormat) -> Result<(), String> {
+        match input::identify(path) {
+            Ok(Identification {
+                format: Some(found),
+                ..
+            }) if found == wanted => Ok(()),
+            Ok(Identification { format, evidence }) => Err(format!(
+                "{} is not a {} file ({}){}",
+                path.display(),
+                wanted.label(),
+                evidence.join("; "),
+                format
+                    .map(|f| format!(" - it is {}", f.label()))
+                    .unwrap_or_default()
+            )),
+            Err(message) => Err(message),
         }
     }
 
     /// mzML files (from any vendor, e.g. converted with ProteoWizard msconvert) are parsed directly, in memory.
     pub(crate) fn start_load_mzml(&mut self, ctx: &egui::Context, path: &str) -> bool {
         let p = PathBuf::from(path);
-        if !p.is_file() || !has_extension(&p, "mzml") {
-            self.status = format!("Not found or not an .mzML file: {}", path);
+        if let Err(message) = Self::require_format(&p, InputFormat::Mzml) {
+            self.status = message;
             return false;
         }
         self.loading += 1;

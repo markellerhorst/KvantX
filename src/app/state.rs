@@ -9,7 +9,7 @@ use crate::formats::project::{EmbeddedBlobs, RawSource, SampleRec};
 use crate::support::audit::Audit;
 use crate::support::history::History;
 use eframe::egui;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -110,13 +110,6 @@ impl Drop for FinishGuard {
         let _ = self.tx.send(Msg::Finished);
         self.ctx.request_repaint();
     }
-}
-
-/// Whether `path` has the file extension `ext` (compared without regard to case).
-pub(crate) fn has_extension(path: &Path, ext: &str) -> bool {
-    path.extension()
-        .map(|e| e.eq_ignore_ascii_case(ext))
-        .unwrap_or(false)
 }
 
 /// Text of the credits window.

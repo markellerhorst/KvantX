@@ -12,27 +12,30 @@ pub const DEFAULT_DIR_NAME: &str = "KvantX-default";
 
 /// Derives the installation root from the path of the executable.
 ///
-/// A program started through `cargo run` sits in `target/debug` or `target/release`. In that case
-/// the project root (the folder that contains `target`) is returned, so that the data folder does
-/// not end up hidden inside the build output.
+/// A program started through `cargo run` or `cargo test` sits somewhere below `target/<profile>` (or
+/// `target/<triple>/<profile>`): the program in `target/debug`, test programs in `target/debug/deps`
+/// or, with newer cargo versions, in `target/debug/build/<package>/<hash>/out`. In all these cases the
+/// project root (the folder that contains `target`) is returned, so that the data folder and the
+/// `tools` folder are found and the data folder does not end up hidden inside the build output. An
+/// installed program (not below such a `target` folder) is its own root.
 #[must_use]
 pub fn root_from_exe(exe: &Path) -> PathBuf {
     let dir = exe.parent().unwrap_or_else(|| Path::new("."));
-    let folder_name = |p: &Path| p.file_name().and_then(|n| n.to_str()).map(str::to_owned);
-    // `cargo test` runs executables from `target/<profile>/deps`.
-    let build_dir = if folder_name(dir).as_deref() == Some("deps") {
-        dir.parent().unwrap_or(dir)
-    } else {
-        dir
-    };
-    let in_build_output = matches!(
-        folder_name(build_dir).as_deref(),
-        Some("debug") | Some("release")
-    ) && build_dir.parent().and_then(folder_name).as_deref()
-        == Some("target");
-    if in_build_output {
-        if let Some(project_root) = build_dir.parent().and_then(Path::parent) {
-            return project_root.to_path_buf();
+    for ancestor in dir.ancestors() {
+        if ancestor.file_name().and_then(|n| n.to_str()) != Some("target") {
+            continue;
+        }
+        let Ok(below) = dir.strip_prefix(ancestor) else {
+            continue;
+        };
+        let in_profile = below
+            .components()
+            .take(2)
+            .any(|c| matches!(c.as_os_str().to_str(), Some("debug" | "release")));
+        if in_profile {
+            if let Some(root) = ancestor.parent() {
+                return root.to_path_buf();
+            }
         }
     }
     dir.to_path_buf()

@@ -59,44 +59,51 @@ Codeine,3.2,300.16;215.10;165.05;p:300.1594
 Settings (tolerance, RT window, methods, signal, zoom) are remembered for the next session and saved in every project; they can also be saved to a separate file and reset to the defaults (*Settings* menu).
 
 ## How quantification works
-**1. Extracted-ion chromatogram.** For every scan *s* (MS2 scans in product-ion mode, MS1 scans in precursor mode) at time *t<sub>s</sub>*:
-```
-I(t_s) = sum of the intensities I_k of all peaks k with |m_k - m0| <= tol,   tol = m0 * ppm * 1e-6   (or tol in Da)
-```
+Formulas are written in LaTeX, which GitHub renders (the offline README window of the program shows the LaTeX source).
+
+**1. Extracted-ion chromatogram.** For every scan $s$ (MS2 scans in product-ion mode, MS1 scans in precursor mode) at time $t_s$, the intensity is the sum over the peaks $k$ of the scan that lie inside the mass window around the target m/z $m_0$:
+
+$$I(t_s)=\sum_{k:\ |m_k-m_0|\le\Delta m} I_{s,k},\qquad \Delta m = m_0\cdot \mathrm{ppm}\cdot 10^{-6}\quad(\text{or }\Delta m\text{ given directly in Da}).$$
+
 The quantifier is the first product ion (or the precursor); the other ions are qualifiers and share the boundaries of the quantifier.
 
-**2. Peak finding** (choose under *Settings → Analysis settings*; boundaries of one peak per target and file).
-- *Legacy*: apex = highest point within RT ± window (whole run if the RT is `n/a`); boundaries where the signal falls below 5 % of the apex or rises again on two consecutive points.
-- *Adaptive* (Savitzky-Golay, noise- and derivative-based):
-  ```
-  smoothed  ys_i = (-2 y[i-3] + 3 y[i-2] + 6 y[i-1] + 7 y[i] + 6 y[i+1] + 3 y[i+2] - 2 y[i+3]) / 21
-  slope     d_i  = ( sum_{j=-3..3} j * y[i+j] ) / (28 * dt)
-  noise     sigma = 1.4826 * MAD(y - ys) / sqrt(2/3)          MAD = median(|r - median(r)|)
-  ```
-  Candidates are the local maxima of `ys` inside the RT window, ranked by **prominence** (height above the higher of the two lowest points towards the next higher peak).
-  The boundaries are where the slope returns to the noise level: `theta = max(3 sigma / (sqrt(28) dt), 0.01 max|d|)`; start = first point left of the apex with `d <= theta`,
-  end = first point right of it with `d >= -theta` (this also stops at the valley between overlapping peaks). A peak is accepted if its height above the straight line between the
-  boundaries is at least 5 sigma (signal-to-noise 5: above the limit of detection of 3, so that noise bumps in a search over a whole run are not taken for peaks).
-- *Manual*: boundaries typed or dragged; a reason is required and logged; they override either method for that file.
+**2. Peak finding** (choose under *Settings → Analysis settings*; one peak per target and file).
 
-**3. Integration** (trapezoid rule, boundaries `a` and `b` interpolated, time in seconds):
-```
-A = sum_i (I_i + I_{i+1}) / 2 * (t_{i+1} - t_i)                        area in intensity * s
-A_net = A - trapezoid of  B(t) = I(a) + (I(b) - I(a)) * (t - a) / (b - a)    with baseline subtraction
-```
-The adaptive method always subtracts the straight baseline; for the legacy method it is an option.
+*Legacy.* The apex $i^{*}=\arg\max_i I_i$ is searched within $t_{\mathrm{RT}}\pm w$ (in the whole run if the RT is `n/a`). The boundaries are the first points on each side where $I<0.05\,I_{i^{*}}$ or where the signal rises on two consecutive points.
 
-**4. Calibration** (mode *Standard curve*, one per target and signal). Points are (concentration *x*, quantifier area *y*) of the included standards; at least two levels.
-Weighted least squares `y = m x + b` with weights `w = 1`, `1/x` or `1/x^2`:
-```
-x_w = sum(w x) / sum(w)      y_w = sum(w y) / sum(w)
-m = sum(w (x - x_w)(y - y_w)) / sum(w (x - x_w)^2)       b = y_w - m x_w       R^2 (unweighted)
-concentration of a sample = (A - b) / m
-```
-Flags: *ND* (no peak), *outside cal range*, *PEAK IN BLANK*, *accuracy > 15 %* of a back-calculated standard, *ion ratio fail*
-(qualifier / quantifier area outside the mean ratio of the standards ± tolerance), *manual* (hand-set boundaries).
+*Adaptive* (Savitzky-Golay, noise and derivative based). With intensities $y_i$ and the sampling interval $\Delta t$:
 
-**5. Retention-time alignment** (optional): shift of a run = lag with the highest cross-correlation of its high-pass filtered total-ion chromatogram with the reference run, limited to ± max shift.
+$$\tilde y_i=\frac{-2y_{i-3}+3y_{i-2}+6y_{i-1}+7y_i+6y_{i+1}+3y_{i+2}-2y_{i+3}}{21}\qquad\text{(quadratic, 7 points)}$$
+
+$$d_i=\frac{1}{28\,\Delta t}\sum_{j=-3}^{3} j\,y_{i+j}\qquad\text{(slope of the same fit)}$$
+
+$$\hat\sigma=\frac{1.4826\,\operatorname{MAD}(y-\tilde y)}{\sqrt{2/3}},\qquad \operatorname{MAD}(r)=\operatorname*{median}_i\,\bigl|r_i-\operatorname{median}(r)\bigr|$$
+
+Candidates are the local maxima of $\tilde y$ inside the RT window, ranked by prominence. The boundaries are where the slope returns to the noise level, with the threshold
+
+$$\theta=\max\!\left(\frac{3\hat\sigma}{\sqrt{28}\,\Delta t},\ 0.01\max_i|d_i|\right):$$
+
+the start is the first point left of the apex with $d\le\theta$ after the rising flank ($d>\theta$), the end the first point right of it with $d\ge-\theta$ after the falling flank. This also stops at the valley between overlapping peaks. A peak is accepted if $\tilde y_{\mathrm{apex}}-B(t_{\mathrm{apex}})\ge 5\,\hat\sigma$, where $B$ is the straight line through the boundary points. This signal-to-noise threshold is a detection heuristic, **not** a limit of detection or quantification.
+
+*Manual.* Boundaries typed or dragged; a reason is required and logged; they override either method for that file.
+
+**3. Integration** (trapezoid rule on retention times in seconds, boundaries $a$ and $b$ interpolated; area in intensity $\cdot$ s):
+
+$$A=\sum_i \tfrac12\,(I_i+I_{i+1})\,(t_{i+1}-t_i),\qquad A_{\mathrm{net}}=A-\int_a^b B(t)\,dt,\quad B(t)=I(a)+\frac{I(b)-I(a)}{b-a}\,(t-a).$$
+
+The adaptive method always subtracts the straight baseline $B$; for the legacy method it is an option.
+
+**4. Calibration** (mode *Standard curve*, one per target and signal). The points are the concentration $x_i$ and the quantifier area $y_i$ of the included standards (at least two levels). Weighted least squares for $y=mx+b$ with weights $w_i=1$, $1/x_i$ or $1/x_i^2$:
+
+$$\bar x_w=\frac{\sum_i w_i x_i}{\sum_i w_i},\quad \bar y_w=\frac{\sum_i w_i y_i}{\sum_i w_i},\quad m=\frac{\sum_i w_i\,(x_i-\bar x_w)(y_i-\bar y_w)}{\sum_i w_i\,(x_i-\bar x_w)^2},\quad b=\bar y_w-m\,\bar x_w$$
+
+$$x=\frac{A-b}{m},\qquad R^2=1-\frac{\sum_i (y_i-\hat y_i)^2}{\sum_i (y_i-\bar y)^2}\ \ (\text{unweighted}).$$
+
+Flags: *ND* (no peak), *outside cal range*, *PEAK IN BLANK*, *accuracy > 15 %* of a back-calculated standard, *ion ratio fail* (qualifier/quantifier area outside the mean ratio of the standards $\pm$ the tolerance), *manual* (hand-set boundaries).
+
+**5. Retention-time alignment** (optional). The shift of a run is the lag with the highest cross-correlation of its high-pass filtered total-ion chromatogram $s$ with that of the reference run $r$, limited to $\pm\tau_{\max}$:
+
+$$\hat\tau=\operatorname*{arg\,max}_{|\tau|\le\tau_{\max}}\ \sum_t r(t)\,s(t+\tau).$$
 
 ## Status and limits
 - KvantX is **not analytically validated**. Software tests establish software behavior on synthetic data, not analytical validity.

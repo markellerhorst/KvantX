@@ -255,6 +255,16 @@ impl App {
             ui.label("Reason for manual change:");
             ui.add(egui::TextEdit::singleline(&mut self.reason).desired_width(260.0));
         });
+        if let Some(cell) = self.samples.get(s).and_then(|sm| sm.cells.get(a)) {
+            if cell.manual {
+                let note = if cell.reason.is_empty() {
+                    "Manual boundaries (no reason recorded)".to_string()
+                } else {
+                    format!("Manual boundaries. Reason: {}", cell.reason)
+                };
+                ui.weak(note);
+            }
+        }
         if changed && st < en {
             self.apply_edit(s, a, st, en);
         }

@@ -1,4 +1,6 @@
-# The `.kvantx` project format (schema 1)
+# The `.kvantx` project format (schema 1, draft as currently implemented)
+
+> A revised specification is under review: [`PROJECT_FORMAT_REVISION.md`](PROJECT_FORMAT_REVISION.md). This draft is replaced when it is implemented.
 
 A project is one file that stores the analysis state of KvantX and, optionally, copies of the original
 instrument files. KvantX 0.3 and later write schema 1. **Projects of earlier versions (`.quant`) are not

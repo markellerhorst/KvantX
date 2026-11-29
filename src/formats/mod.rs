@@ -4,6 +4,8 @@
 pub mod csv;
 /// Decoder for the application icon.
 pub mod icon;
+/// Identification of input data by its content.
+pub mod input;
 /// Reader for mzML files.
 pub mod mzml;
 /// Minimal PNG writer.
