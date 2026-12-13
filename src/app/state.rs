@@ -2,6 +2,7 @@
 
 use crate::analysis::calibration::Fit;
 use crate::app::layout::Layout;
+use crate::domain::run::Diagnostic;
 use crate::domain::settings::AnalysisSettings;
 use crate::domain::types::{Boundary, ImportInfo, ImportRoute, Kind, PeakMethod, Theme};
 use crate::domain::{Analyte, MzData};
@@ -75,6 +76,8 @@ pub struct LoadInfo {
     pub detail: String,
     /// Whether the file was read directly or converted.
     pub route: ImportRoute,
+    /// Findings of the import (see [`crate::domain::run::diagnose`]).
+    pub diagnostics: Vec<Diagnostic>,
     /// Where the raw bytes can be found again when the project is saved.
     pub source: RawSource,
 }
@@ -339,6 +342,8 @@ pub struct App {
     pub new_project_form: Option<NewProjectForm>,
     /// Whether the user settings were changed outside the settings value (converter, folder, user).
     pub(crate) prefs_dirty: bool,
+    /// The (file, target) whose reason is in the reason box.
+    pub(crate) reason_for: Option<(usize, usize)>,
     pub(crate) show_prefs: bool,
     pub(crate) reset_cal: bool,
     pub(crate) zoom_chrom: Option<[f64; 2]>,

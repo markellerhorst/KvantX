@@ -132,3 +132,78 @@ fn a_changed_missing_shortened_or_foreign_audit_trail_is_reported() {
         "{notes:?}"
     );
 }
+
+#[test]
+fn a_reason_can_be_given_after_the_boundaries_were_changed_and_survives_the_project() {
+    let mut a = app();
+    targets(&mut a);
+    add(&mut a, 0, 0.0, 1.0);
+    a.reason.clear();
+    a.apply_edit(0, 0, 4.9, 5.1);
+    a.commit(0, 0);
+    assert_eq!(a.samples[0].cells[0].reason, "", "no reason was given yet");
+    a.reason = "shoulder on the right".into();
+    a.set_reason(0, 0);
+    assert_eq!(a.samples[0].cells[0].reason, "shoulder on the right");
+    assert!(
+        a.audit
+            .recent
+            .iter()
+            .any(|l| l.contains("MANUAL_REASON") && l.contains("shoulder on the right"))
+    );
+    let back = ProjectFile::from_json(&a.project_file().to_json().unwrap()).unwrap();
+    assert_eq!(back.samples[0].cells[0].reason, "shoulder on the right");
+    a.undo();
+    assert_eq!(
+        a.samples[0].cells[0].reason, "",
+        "changing a reason can be undone"
+    );
+}
+
+#[test]
+fn a_reason_is_only_stored_for_manual_boundaries() {
+    let mut a = app();
+    targets(&mut a);
+    add(&mut a, 0, 0.0, 1.0);
+    a.reason = "not manual".into();
+    a.set_reason(0, 0);
+    assert_eq!(a.samples[0].cells[0].reason, "");
+    a.set_reason(9, 9); // out of range: ignored
+}
+
+#[test]
+fn a_reason_can_be_given_after_the_boundaries_changed_and_is_audited_stored_and_undoable() {
+    let mut a = app();
+    targets(&mut a);
+    add(&mut a, 0, 0.0, 1.0);
+    a.reason = "text for a file that is not manual yet".into();
+    a.set_reason(0, 0);
+    assert_eq!(
+        a.samples[0].cells[0].reason, "",
+        "automatic boundaries have no reason"
+    );
+    a.reason.clear();
+    a.apply_edit(0, 0, 4.9, 5.1);
+    a.commit(0, 0);
+    assert_eq!(a.samples[0].cells[0].reason, "");
+    a.reason = "  late reason  ".into();
+    a.set_reason(0, 0);
+    assert_eq!(a.samples[0].cells[0].reason, "late reason");
+    assert!(
+        a.audit
+            .recent
+            .iter()
+            .any(|l| l.contains("MANUAL_REASON") && l.contains("reason=late reason"))
+    );
+    let back = ProjectFile::from_json(&a.project_file().to_json().unwrap()).unwrap();
+    assert_eq!(back.samples[0].cells[0].reason, "late reason");
+    let steps = a.history_lens();
+    a.set_reason(0, 0);
+    assert_eq!(
+        a.history_lens(),
+        steps,
+        "an unchanged reason is no new step"
+    );
+    a.undo();
+    assert_eq!(a.samples[0].cells[0].reason, "");
+}

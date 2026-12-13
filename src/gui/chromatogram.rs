@@ -234,6 +234,13 @@ impl App {
         };
         let mut changed = false;
         let mut done = false;
+        if self.reason_for != Some((s, a)) {
+            self.reason_for = Some((s, a));
+            if self.samples[s].cells[a].manual {
+                self.reason = self.samples[s].cells[a].reason.clone();
+            }
+        }
+        let mut reason_done = false;
         ui.horizontal(|ui| {
             if found {
                 ui.label("Start (min)");
@@ -253,8 +260,13 @@ impl App {
                 done = true;
             }
             ui.label("Reason for manual change:");
-            ui.add(egui::TextEdit::singleline(&mut self.reason).desired_width(260.0));
+            let reason_box =
+                ui.add(egui::TextEdit::singleline(&mut self.reason).desired_width(260.0));
+            reason_done = reason_box.lost_focus();
         });
+        if reason_done {
+            self.set_reason(s, a);
+        }
         if let Some(cell) = self.samples.get(s).and_then(|sm| sm.cells.get(a)) {
             if cell.manual {
                 let note = if cell.reason.is_empty() {

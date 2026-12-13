@@ -2,6 +2,8 @@
 
 /// The target of an analysis.
 pub mod analyte;
+/// What is known about an imported run besides its data.
+pub mod run;
 /// The parameters of an analysis.
 pub mod settings;
 /// Spectra and the data of one file.

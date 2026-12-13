@@ -2,8 +2,8 @@
 
 use crate::analysis::alignment;
 use crate::analysis::calibration;
+use crate::analysis::engine::{AnalysisEngine, AnalysisInput};
 use crate::analysis::integration;
-use crate::analysis::peaks;
 use crate::analysis::xic;
 use crate::app::state::{App, Cell, WEIGHTS};
 use crate::domain::types::{Basis, Kind, Mode};
@@ -48,81 +48,82 @@ pub(crate) fn align_trace(d: &MzData) -> &[[f64; 2]] {
 
 impl App {
     // ---------------- computation ----------------
-    /// Extracts the chromatograms of all targets from file `s`, detects the peaks (except where
-    /// boundaries were set by hand) and integrates them.
+    /// Recomputes the chromatograms, peaks and areas of every target in file `s` with the scientific engine.
+    /// Boundaries that were set by hand are kept.
     pub(crate) fn recompute_sample(&mut self, s: usize) {
-        let (na, rt_win) = (self.analytes.len(), self.settings.rt_win);
-        let finder = peaks::finder(self.settings.peak_method);
-        let baseline = self.effective_baseline();
-        let basis = self.settings.basis;
-        let traces: Vec<Vec<f64>> = (0..na).map(|a| self.trace_mz(a)).collect();
-        let tols: Vec<Vec<f64>> = traces
-            .iter()
-            .map(|v| v.iter().map(|&m| self.tol_da(m)).collect())
-            .collect();
-        let sm = &mut self.samples[s];
-        let shift = sm.rt_shift;
-        sm.xics = traces
-            .iter()
-            .enumerate()
-            .map(|(ai, mzs)| {
-                mzs.iter()
-                    .enumerate()
-                    .map(|(ii, &mz)| {
-                        let sp: &[Spectrum] = if basis == Basis::Ms1 {
-                            &sm.data.ms1
-                        } else {
-                            &sm.data.spectra
-                        };
-                        let mut x = xic::extract(sp, mz, tols[ai][ii]);
-                        if shift != 0.0 {
-                            for p in x.iter_mut() {
-                                p[0] += shift;
-                            }
-                        }
-                        x
-                    })
-                    .collect()
+        let na = self.analytes.len();
+        let sm = &self.samples[s];
+        let manual: Vec<Option<(f64, f64)>> = (0..na)
+            .map(|a| {
+                sm.cells
+                    .get(a)
+                    .filter(|c| c.manual)
+                    .map(|c| (c.start, c.end))
             })
             .collect();
+        let input = AnalysisInput {
+            run: &sm.data,
+            targets: &self.analytes,
+            settings: &self.settings,
+            rt_shift: sm.rt_shift,
+            manual: &manual,
+        };
+        let result = match AnalysisEngine::analyze(&input) {
+            Ok(result) => result,
+            Err(e) => {
+                self.status = format!("Analysis failed: {e}");
+                return;
+            }
+        };
+        let sm = &mut self.samples[s];
         if sm.cells.len() != na {
             sm.cells = (0..na).map(|_| Cell::new()).collect();
         }
-        for a in 0..na {
+        sm.xics = Vec::with_capacity(na);
+        for (a, t) in result.targets.into_iter().enumerate() {
             let c = &mut sm.cells[a];
             if !c.manual {
-                match finder.find(&sm.xics[a][0], self.analytes[a].rt, rt_win) {
-                    Some(p) => {
-                        c.start = p.start;
-                        c.end = p.end;
+                match t.boundaries {
+                    Some((st, en)) => {
+                        c.start = st;
+                        c.end = en;
                         c.found = true;
-                        c.logged = (p.start, p.end);
+                        c.logged = (st, en);
                     }
                     None => c.found = false,
                 }
             }
-            calc_areas(&sm.xics[a], c, baseline);
+            c.areas = t.areas;
+            sm.xics.push(t.traces);
         }
     }
 
     /// Whether areas are integrated above a baseline: the setting, or required by the peak finder.
     pub fn effective_baseline(&self) -> bool {
-        self.settings.baseline || peaks::finder(self.settings.peak_method).subtracts_baseline()
+        AnalysisEngine::effective_baseline(&self.settings)
     }
 
-    /// Recompute a single (new or edited) target in every file; its integrations are reset.
+    /// Recomputes one (new or edited) target in every file; its integrations start again from the automatic result.
     pub(crate) fn recompute_analyte(&mut self, a: usize) {
         let na = self.analytes.len();
         if a >= na {
             return;
         }
-        let rt_win = self.settings.rt_win;
-        let finder = peaks::finder(self.settings.peak_method);
-        let baseline = self.effective_baseline();
-        let basis = self.settings.basis;
-        let mzs = self.trace_mz(a);
-        let tols: Vec<f64> = mzs.iter().map(|&m| self.tol_da(m)).collect();
         for s in 0..self.samples.len() {
+            let sm = &self.samples[s];
+            let result = match AnalysisEngine::analyze_target(
+                &sm.data,
+                &self.analytes[a],
+                &self.settings,
+                sm.rt_shift,
+                None,
+            ) {
+                Ok(result) => result,
+                Err(e) => {
+                    self.status = format!("Analysis failed: {e}");
+                    return;
+                }
+            };
             let sm = &mut self.samples[s];
             if sm.xics.len() < na {
                 sm.xics.resize(na, vec![]);
@@ -130,33 +131,15 @@ impl App {
             if sm.cells.len() < na {
                 sm.cells.resize_with(na, Cell::new);
             }
-            let shift = sm.rt_shift;
-            sm.xics[a] = mzs
-                .iter()
-                .enumerate()
-                .map(|(ii, &mz)| {
-                    let sp: &[Spectrum] = if basis == Basis::Ms1 {
-                        &sm.data.ms1
-                    } else {
-                        &sm.data.spectra
-                    };
-                    let mut x = xic::extract(sp, mz, tols[ii]);
-                    if shift != 0.0 {
-                        for p in x.iter_mut() {
-                            p[0] += shift;
-                        }
-                    }
-                    x
-                })
-                .collect();
             let mut c = Cell::new();
-            if let Some(p) = finder.find(&sm.xics[a][0], self.analytes[a].rt, rt_win) {
-                c.start = p.start;
-                c.end = p.end;
+            if let Some((st, en)) = result.boundaries {
+                c.start = st;
+                c.end = en;
                 c.found = true;
-                c.logged = (p.start, p.end);
+                c.logged = (st, en);
             }
-            calc_areas(&sm.xics[a], &mut c, baseline);
+            c.areas = result.areas;
+            sm.xics[a] = result.traces;
             sm.cells[a] = c;
         }
         if self.fits.len() < na {
@@ -435,12 +418,9 @@ impl App {
         x
     }
 
-    /// m/z values traced for target `a`: the product ions (MS2 basis) or the precursor (MS1 basis).
+    /// The m/z values that are extracted for target `a` with the current signal setting.
     pub(crate) fn trace_mz(&self, a: usize) -> Vec<f64> {
-        match self.settings.basis {
-            Basis::Ms2 => self.analytes[a].ions.clone(),
-            Basis::Ms1 => vec![self.analytes[a].precursor.unwrap_or(0.0)],
-        }
+        AnalysisEngine::trace_mz(self.settings.basis, &self.analytes[a])
     }
 
     /// Switches the quantified signal (undoable) and recomputes everything.
@@ -619,5 +599,33 @@ impl App {
             "Added target m/z {} - edit its name and RT in Edit → Target table",
             fmt::mz4(mz)
         );
+    }
+
+    /// Stores the text in the reason box as the reason of the manual boundaries of file `s`, target `a`, and audits it.
+    /// A reason can be given or corrected after the boundaries were changed; the change of a reason is an undo step.
+    pub fn set_reason(&mut self, s: usize, a: usize) {
+        let Some(cell) = self.samples.get(s).and_then(|sm| sm.cells.get(a)) else {
+            return;
+        };
+        let new = self.reason.trim().to_string();
+        if !cell.manual || cell.reason == new {
+            return;
+        }
+        let previous = if cell.reason.is_empty() {
+            "none".to_string()
+        } else {
+            cell.reason.clone()
+        };
+        self.push_undo("manual reason");
+        self.samples[s].cells[a].reason = new.clone();
+        let msg = format!(
+            "file={} sha256={} analyte={} reason={} (previous: {})",
+            self.samples[s].data.name,
+            self.samples[s].data.sha256,
+            self.analytes[a].name,
+            new,
+            previous
+        );
+        self.audit.log("MANUAL_REASON", &msg);
     }
 }

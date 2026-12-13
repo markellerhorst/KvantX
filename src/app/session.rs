@@ -1,5 +1,6 @@
 //! Session handling: construction, settings files, folders, selection and undo.
 
+use crate::analysis::engine::AnalysisEngine;
 use crate::app::layout::Layout;
 use crate::app::state::{App, MAX_UNDO, Sample, SampleState, Scope, Snapshot, Tab, View};
 use crate::domain::settings::AnalysisSettings;
@@ -58,7 +59,7 @@ impl App {
             spec_autofit: true, follow_hover: false, pinned_scan: None, hover: None,
             col_w: [0.0; 4], embed_raw: true, saving: 0, capture: None,
             layout: Layout::default(), layout_gen: 0, saved_layout: Layout::default(), saved_settings: AnalysisSettings::default(), theme: Theme::System, saved_theme: Theme::System, applied_theme: None, styled_dark: None,
-            panel_height: 400.0, new_project_form: None, prefs_dirty: false,
+            panel_height: 400.0, reason_for: None, new_project_form: None, prefs_dirty: false,
             show_prefs: false, reset_cal: false, zoom_chrom: None, zoom_spec: None, reset_chrom: false, reset_spec: false, spec_last: None, assign_target: 0, assign_conc: 1.0, quick_mz: 100.0, quick_level: 1,
         }
     }
@@ -155,11 +156,7 @@ impl App {
 
     /// Converts the m/z tolerance setting to Da for the given m/z.
     pub(crate) fn tol_da(&self, mz: f64) -> f64 {
-        if self.settings.tol_ppm {
-            mz * self.settings.tol * 1e-6
-        } else {
-            self.settings.tol
-        }
+        AnalysisEngine::tol_da(&self.settings, mz)
     }
 
     // ---------------- undo / redo ----------------

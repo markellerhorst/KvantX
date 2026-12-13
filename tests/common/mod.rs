@@ -59,6 +59,7 @@ pub fn info(n: usize) -> LoadInfo {
         raw_sha: "0".repeat(64),
         detail: "synthetic test run".into(),
         route: ImportRoute::Conversion,
+        diagnostics: vec![],
         source: RawSource::Disk(PathBuf::from(format!("synthetic{}.raw", n))),
     }
 }

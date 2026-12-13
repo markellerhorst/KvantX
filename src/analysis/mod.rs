@@ -4,6 +4,8 @@
 pub mod alignment;
 /// Calibration by weighted regression.
 pub mod calibration;
+/// The scientific engine.
+pub mod engine;
 /// Peak integration.
 pub mod integration;
 /// Peak finding.

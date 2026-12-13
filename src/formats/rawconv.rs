@@ -131,12 +131,24 @@ fn base_cmd(exe: &Path) -> Command {
 
 /// Makes a converter process work in, and use for its own temporary files, the KvantX temporary folder instead of the system one.
 fn confine_to_temp(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: the console program must not open a window of its own
+        cmd.creation_flags(0x0800_0000);
+    }
     let work = crate::support::paths::temp_dir();
     cmd.current_dir(&work)
         .env("TMP", &work)
         .env("TEMP", &work)
         .env("TMPDIR", &work)
         .env("DOTNET_BUNDLE_EXTRACT_BASE_DIR", &work);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: the console program must not open a window of its own for every file
+        cmd.creation_flags(0x0800_0000);
+    }
 }
 
 /// Runs: ThermoRawFileParser -i=<raw> -s -f=1 -L=1,2   (stdout, plain mzML, MS1+MS2 scans)

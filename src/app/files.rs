@@ -2,16 +2,18 @@
 
 use crate::app::state::{App, Cell, FinishGuard, LoadInfo, Msg, Sample};
 use crate::domain::MzData;
-use crate::domain::types::{ImportInfo, ImportRoute, Kind};
+use crate::domain::run::Severity;
+use crate::domain::types::{ImportInfo, Kind};
 use crate::formats::input::{self, Identification, InputFormat};
-use crate::formats::mzml;
 use crate::formats::project::{self, RawSource};
 use crate::formats::rawconv;
+use crate::formats::reader::{self, ImportContext, Imported};
 use crate::formats::targets;
 use crate::support::paths;
 use eframe::egui;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::Sender;
 
 impl App {
     // ---------------- loading ----------------
@@ -24,47 +26,26 @@ impl App {
             self.status = message;
             return false;
         }
-        let trfp = match rawconv::find_trfp(&self.trfp_path) {
-            Some(p) => p,
-            None => {
-                self.show_prefs = true;
-                self.status =
-                    "ThermoRawFileParser not found: set its location under Settings → Preferences."
-                        .into();
-                return false;
-            }
-        };
+        if rawconv::find_trfp(&self.trfp_path).is_none() {
+            self.show_prefs = true;
+            self.status =
+                "ThermoRawFileParser not found: set its location under Settings → Preferences."
+                    .into();
+            return false;
+        }
+        let converter_path = self.trfp_path.clone();
         self.loading += 1;
         self.status = format!("Reading {} (held in memory only)...", path);
         let (tx, ctx, p) = (self.tx.clone(), ctx.clone(), path.to_string());
         std::thread::spawn(move || {
             let _finish = FinishGuard::new(tx.clone(), ctx.clone());
-            let res = rawconv::hash_file(&raw)
-                .and_then(|h| rawconv::convert_in_memory(&trfp, &raw).map(|c| (h, c)));
-            match res {
-                Ok((h, c)) => {
-                    let name = raw
-                        .file_name()
-                        .map(|s| s.to_string_lossy().to_string())
-                        .unwrap_or_default();
-                    match mzml::parse_bytes(&name, &c.mzml) {
-                        Ok(d) => {
-                            let _ = tx.send(Msg::Loaded(
-                                Box::new(d),
-                                LoadInfo {
-                                    path: p,
-                                    raw_sha: h,
-                                    detail: c.detail,
-                                    route: ImportRoute::Conversion,
-                                    source: RawSource::Disk(raw.clone()),
-                                },
-                            ));
-                        }
-                        Err(e) => {
-                            let _ = tx.send(Msg::Err(e));
-                        }
-                    }
-                }
+            let context = ImportContext {
+                converter_path,
+                display_name: None,
+                known_sha256: None,
+            };
+            match reader::reader_for(InputFormat::ThermoRaw).read(&raw, &context) {
+                Ok(imported) => send_imported(&tx, imported, p, RawSource::Disk(raw.clone())),
                 Err(e) => {
                     let _ = tx.send(Msg::Err(format!("{}: {}", p, e)));
                 }
@@ -96,23 +77,23 @@ impl App {
                             .file_name()
                             .map(|s| s.to_string_lossy().to_string())
                             .unwrap_or_else(|| "embedded.mzML".into());
-                        match mzml::parse_bytes(&name, &bytes) {
-                            Ok(d) => {
-                                let h = d.sha256.clone();
-                                let _ = tx.send(Msg::Loaded(
-                                    Box::new(d),
-                                    LoadInfo {
-                                        path: rec_path,
-                                        raw_sha: h,
-                                        detail: "format=mzML embedded_in_project".into(),
-                                        route: ImportRoute::Direct,
-                                        source: RawSource::Embedded {
-                                            project,
-                                            offset,
-                                            len,
-                                        },
+                        match reader::MzmlReader::from_bytes(&name, &bytes) {
+                            Ok(mut imported) => {
+                                imported.info.import.detail = format!(
+                                    "embedded_in_project={} {}",
+                                    project.display(),
+                                    imported.info.import.detail
+                                );
+                                send_imported(
+                                    &tx,
+                                    imported,
+                                    rec_path,
+                                    RawSource::Embedded {
+                                        project,
+                                        offset,
+                                        len,
                                     },
-                                ));
+                                );
                             }
                             Err(e) => {
                                 let _ = tx.send(Msg::Err(e));
@@ -126,16 +107,14 @@ impl App {
             });
             return true;
         }
-        let trfp = match rawconv::find_trfp(&self.trfp_path) {
-            Some(p) => p,
-            None => {
-                self.show_prefs = true;
-                self.status =
-                    "ThermoRawFileParser not found: set its location under Settings → Preferences."
-                        .into();
-                return false;
-            }
-        };
+        if rawconv::find_trfp(&self.trfp_path).is_none() {
+            self.show_prefs = true;
+            self.status =
+                "ThermoRawFileParser not found: set its location under Settings → Preferences."
+                    .into();
+            return false;
+        }
+        let converter_path = self.trfp_path.clone();
         self.loading += 1;
         self.status = format!("Reading {} from the project...", rec_path);
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
@@ -152,39 +131,37 @@ impl App {
                 .unwrap_or_else(|| "embedded.raw".into());
             // A fixed file name: the name stored in a project file is not used for a path.
             let tmp = dir.join("input.raw");
-            let res = std::fs::create_dir_all(&dir)
+            let extracted = std::fs::create_dir_all(&dir)
                 .map_err(|e| e.to_string())
-                .and_then(|_| project::extract_blob(&project, offset, len, &tmp))
-                .and_then(|h| rawconv::convert_in_memory(&trfp, &tmp).map(|c| (h, c)));
+                .and_then(|_| project::extract_blob(&project, offset, len, &tmp));
+            let result = extracted.and_then(|h| {
+                let context = ImportContext {
+                    converter_path,
+                    display_name: Some(fname.clone()),
+                    known_sha256: Some(h),
+                };
+                reader::reader_for(InputFormat::ThermoRaw).read(&tmp, &context)
+            });
             let _ = std::fs::remove_file(&tmp);
             let _ = std::fs::remove_dir(&dir);
-            match res {
-                Ok((h, c)) => match mzml::parse_bytes(&fname, &c.mzml) {
-                    Ok(d) => {
-                        let detail = format!(
-                            "embedded_in_project={} temp_copy_deleted=true {}",
-                            project.display(),
-                            c.detail
-                        );
-                        let _ = tx.send(Msg::Loaded(
-                            Box::new(d),
-                            LoadInfo {
-                                path: rec_path,
-                                raw_sha: h,
-                                detail,
-                                route: ImportRoute::Conversion,
-                                source: RawSource::Embedded {
-                                    project,
-                                    offset,
-                                    len,
-                                },
-                            },
-                        ));
-                    }
-                    Err(e) => {
-                        let _ = tx.send(Msg::Err(e));
-                    }
-                },
+            match result {
+                Ok(mut imported) => {
+                    imported.info.import.detail = format!(
+                        "embedded_in_project={} temp_copy_deleted=true {}",
+                        project.display(),
+                        imported.info.import.detail
+                    );
+                    send_imported(
+                        &tx,
+                        imported,
+                        rec_path,
+                        RawSource::Embedded {
+                            project,
+                            offset,
+                            len,
+                        },
+                    );
+                }
                 Err(e) => {
                     let _ = tx.send(Msg::Err(format!("{}: {}", rec_path, e)));
                 }
@@ -196,16 +173,13 @@ impl App {
     /// Imports a dropped or selected file according to its extension: `.raw`, `.mzML`, `.kvantx` or a target table.
     pub(crate) fn load_path(&mut self, ctx: &egui::Context, path: &str) {
         let lower = path.to_lowercase();
-        if lower.ends_with(".mzml") {
-            self.start_load_mzml(ctx, path);
-        } else if lower.ends_with(".raw") {
-            self.start_load(ctx, path);
-        } else if lower.ends_with(".kvantx") {
+        if lower.ends_with(".kvantx") {
             self.open_project(ctx, Path::new(path));
         } else if lower.ends_with(".csv") || lower.ends_with(".tsv") || lower.ends_with(".txt") {
             self.load_table(Path::new(path));
         } else {
-            self.status = "Unsupported file: drop Thermo .raw or .mzML files, a .csv target table or a .kvantx project.".into();
+            // instrument data are recognised by their content, not by their name
+            self.start_load_any(ctx, path);
         }
     }
 
@@ -319,6 +293,24 @@ impl App {
             self.refit(a);
         }
         self.status = format!("Loaded {}", self.samples[i].data.name);
+        let name = self
+            .samples
+            .last()
+            .map(|s| s.data.name.clone())
+            .unwrap_or_default();
+        for d in &info.diagnostics {
+            let line = format!("{} {:?} {}: {}", name, d.severity, d.code, d.message);
+            self.audit.log("IMPORT_DIAGNOSTIC", &line);
+        }
+        let warnings: Vec<&str> = info
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity != Severity::Info)
+            .map(|d| d.message.as_str())
+            .collect();
+        if !warnings.is_empty() {
+            self.status += &format!("  ⚠ {}", warnings.join("; "));
+        }
     }
 
     // ---------------- mzML import and quick XIC ----------------
@@ -384,31 +376,8 @@ impl App {
         let (tx, ctx, ps) = (self.tx.clone(), ctx.clone(), path.to_string());
         std::thread::spawn(move || {
             let _finish = FinishGuard::new(tx.clone(), ctx.clone());
-            match std::fs::read(&p) {
-                Ok(bytes) => {
-                    let name = p
-                        .file_name()
-                        .map(|s| s.to_string_lossy().to_string())
-                        .unwrap_or_default();
-                    match mzml::parse_bytes(&name, &bytes) {
-                        Ok(d) => {
-                            let h = d.sha256.clone();
-                            let _ = tx.send(Msg::Loaded(
-                                Box::new(d),
-                                LoadInfo {
-                                    path: ps,
-                                    raw_sha: h,
-                                    detail: "format=mzML (no converter)".into(),
-                                    route: ImportRoute::Direct,
-                                    source: RawSource::Disk(p.clone()),
-                                },
-                            ));
-                        }
-                        Err(e) => {
-                            let _ = tx.send(Msg::Err(e));
-                        }
-                    }
-                }
+            match reader::reader_for(InputFormat::Mzml).read(&p, &ImportContext::default()) {
+                Ok(imported) => send_imported(&tx, imported, ps, RawSource::Disk(p.clone())),
                 Err(e) => {
                     let _ = tx.send(Msg::Err(format!("{}: {}", ps, e)));
                 }
@@ -416,4 +385,18 @@ impl App {
         });
         true
     }
+}
+
+/// Sends an imported run, with its provenance and diagnostics, to the UI thread.
+fn send_imported(tx: &Sender<Msg>, imported: Imported, path: String, source: RawSource) {
+    let Imported { data, info } = imported;
+    let load = LoadInfo {
+        path,
+        raw_sha: info.source.sha256,
+        detail: info.import.detail,
+        route: info.import.route,
+        source,
+        diagnostics: info.diagnostics,
+    };
+    let _ = tx.send(Msg::Loaded(Box::new(data), load));
 }

@@ -62,8 +62,10 @@ MzData + Analyte ─▶ analysis::xic ─▶ analysis::peaks (PeakFinder) ─▶
 | `src/support/testkit.rs` | Synthetic mzML runs for the tests. |
 | `src/domain/spectrum.rs` | `Spectrum` and `MzData`, the measured data of a file. |
 | `src/domain/analyte.rs` | `Analyte`, a target with retention time, ions and precursor. |
+| `src/domain/run.rs` | `RunInfo`: provenance, acquisition summary and import diagnostics of a run. |
 | `src/domain/settings.rs` | `AnalysisSettings` with defaults, text format and limits. |
 | `src/domain/types.rs` | Enumerations: file kind, quantification mode, signal, peak method, theme, boundary. |
+| `src/analysis/engine.rs` | The scientific engine: `AnalysisInput`, `AnalysisEngine`, `AnalysisResult`, `AnalysisError`; a run and a method in, chromatograms, boundaries and areas out. No GUI, reader or converter dependency. |
 | `src/analysis/xic.rs` | Extracted-ion chromatograms from spectra. |
 | `src/analysis/smoothing.rs` | Savitzky-Golay smoothing and derivative, robust noise estimate. |
 | `src/analysis/peaks.rs` | `PeakFinder` trait with the legacy and the adaptive method. |
@@ -72,6 +74,7 @@ MzData + Analyte ─▶ analysis::xic ─▶ analysis::peaks (PeakFinder) ─▶
 | `src/analysis/alignment.rs` | Retention-time alignment by cross-correlation. |
 | `src/formats/mzml.rs` | mzML reader (base64, zlib, precursor ions). |
 | `src/formats/input.rs` | Identifies Thermo RAW and mzML by their content (signature), reports evidence; folders and archives are recognised as unsupported. |
+| `src/formats/reader.rs` | The `FormatReader` interface with capabilities, the mzML reader and the conversion-backed Thermo RAW reader; see `docs/IMPORT_AND_READERS.md`. |
 | `src/formats/rawconv.rs` | Finds and runs ThermoRawFileParser, confined to the temporary folder. |
 | `src/formats/project.rs` | The `.kvantx` project: versioned JSON manifest (schema 1, validated field by field) in a container with optional embedded raw files; see `docs/PROJECT_FORMAT.md`. |
 | `src/formats/targets.rs` | Parser of the target table. |
@@ -104,7 +107,7 @@ MzData + Analyte ─▶ analysis::xic ─▶ analysis::peaks (PeakFinder) ─▶
 | `build.rs` | Embeds the icon into the Windows executable. |
 
 ## Tests (`tests/`)
-One file per topic; `common/mod.rs` holds shared helpers. Unit-level: `fmt`, `csv`, `figures`, `icon`, `hashing`, `inflate`, `mzml`, `history`, `audit`, `paths`, `input` (identification by content), `rawconv` (converter version text), `project_file` (manifest schema), `project_container`, `json`,
+One file per topic; `common/mod.rs` holds shared helpers. Unit-level: `fmt`, `csv`, `figures`, `icon`, `hashing`, `inflate`, `mzml`, `history`, `audit`, `paths`, `input` (identification by content), `reader` (readers, provenance, diagnostics), `engine` (the scientific engine), `rawconv` (converter version text), `project_file` (manifest schema), `project_container`, `json`,
 `quant` (extraction, integration, calibration, alignment), `analysis_peaks` (both peak methods, smoothing, noise), `settings_and_layout` (settings, layout, theme), `plotting`.
 Application model without a window: `app_calibration`, `app_targets`, `app_selection`, `app_history`, `app_project`, `app_spectrum`, `app_settings`.
 Rules: `layering` (layer dependencies), `security` (hostile input), `packaging` (nothing third-party embedded). `real_data` runs against private instrument data from `testData/`; its tests are `#[ignore]`d (not run by `cargo test` or CI) and fail, not skip, when data is missing (`docs/testdata/README.md`).

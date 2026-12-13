@@ -1,6 +1,7 @@
 //! The measured data of one file.
 
 /// A centroided or profile spectrum.
+#[derive(Debug)]
 pub struct Spectrum {
     /// Retention time in minutes.
     pub rt: f64,
@@ -15,6 +16,7 @@ pub struct Spectrum {
 }
 
 /// The MS1 and MS2 content of one mzML file, held in memory.
+#[derive(Debug)]
 pub struct MzData {
     /// File name, for display.
     pub name: String,

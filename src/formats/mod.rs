@@ -14,6 +14,8 @@ pub mod png;
 pub mod project;
 /// Conversion of Thermo `.raw` files with ThermoRawFileParser.
 pub mod rawconv;
+/// The format-reader interface.
+pub mod reader;
 /// Vector figure export.
 pub mod svg;
 /// Parser of the target table.
