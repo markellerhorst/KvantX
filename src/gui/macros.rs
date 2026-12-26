@@ -103,7 +103,7 @@ macro_rules! draw_series {
                 h.fname,
                 h.desc,
                 h.rt,
-                $scan_of(h.file, h.level, h.idx),
+                $scan_of(h.file, h.level, h.rt),
                 fmt::sci(h.y),
                 pct
             );

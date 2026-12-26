@@ -4,7 +4,7 @@ use crate::analysis::alignment;
 use crate::analysis::calibration;
 use crate::analysis::engine::{AnalysisEngine, AnalysisInput};
 use crate::analysis::integration;
-use crate::analysis::xic;
+use crate::analysis::xic::{self, PrecursorMatch};
 use crate::app::state::{App, Cell, WEIGHTS};
 use crate::domain::types::{Basis, Kind, Mode};
 use crate::domain::{Analyte, MzData, Spectrum};
@@ -94,6 +94,7 @@ impl App {
                 }
             }
             c.areas = t.areas;
+            c.specificity = Some(t.specificity);
             sm.xics.push(t.traces);
         }
     }
@@ -139,6 +140,7 @@ impl App {
                 c.logged = (st, en);
             }
             c.areas = result.areas;
+            c.specificity = Some(result.specificity);
             sm.xics[a] = result.traces;
             sm.cells[a] = c;
         }
@@ -463,6 +465,7 @@ impl App {
 
     /// MS2 scan inside the integration window with the strongest quantifier product ion.
     pub fn apex_scan(&self, s: usize, a: usize) -> Option<usize> {
+        let filter = AnalysisEngine::precursor_filter(&self.settings, &self.analytes[a]);
         let sm = self.samples.get(s)?;
         let c = sm.cells.get(a)?;
         if !c.found {
@@ -480,6 +483,12 @@ impl App {
         {
             if spec.rt > t1 {
                 break;
+            }
+            if filter
+                .as_ref()
+                .is_some_and(|f| f.check(spec) != PrecursorMatch::Matches)
+            {
+                continue;
             }
             let v = xic::intensity_near(&spec.mz, &spec.inten, ion, tol);
             if v > top {
@@ -627,5 +636,26 @@ impl App {
             previous
         );
         self.audit.log("MANUAL_REASON", &msg);
+    }
+
+    /// Keeps the text of the reason box in step with the selected file and target: the stored reason of
+    /// a manual cell, otherwise blank. Text typed before the boundaries are changed is kept while the
+    /// cell stays the same; going back to automatic boundaries clears it.
+    pub fn sync_reason_box(&mut self, s: usize, a: usize) {
+        let Some(cell) = self.samples.get(s).and_then(|sm| sm.cells.get(a)) else {
+            return;
+        };
+        let manual = cell.manual;
+        if self.reason_for != Some((s, a)) {
+            self.reason_for = Some((s, a));
+            self.reason = if manual {
+                cell.reason.clone()
+            } else {
+                String::new()
+            };
+        } else if self.reason_was_manual && !manual {
+            self.reason.clear();
+        }
+        self.reason_was_manual = manual;
     }
 }

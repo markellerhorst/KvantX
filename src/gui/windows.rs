@@ -181,6 +181,14 @@ impl App {
             if basis != self.settings.basis {
                 self.set_basis(basis);
             }
+            changed |= ui
+                .checkbox(&mut self.settings.precursor_constraint, "Restrict MS2 extraction to the precursor of the target")
+                .on_hover_text("Only scans whose isolation window contains the target precursor are used; other precursors that give the same fragment are excluded")
+                .changed();
+            ui.horizontal(|ui| {
+                ui.label("Precursor window ± (Da), if a file records no isolation window");
+                changed |= ui.add(dv(&mut self.settings.precursor_tol_da).speed(0.05).range(0.01..=50.0)).changed();
+            });
             ui.separator();
             ui.strong("Peak finding and integration");
             ui.horizontal(|ui| {

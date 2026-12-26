@@ -20,6 +20,8 @@ fn settings_survive_a_round_trip_through_text() {
     s.zoom = 1.25;
     s.align_on = true;
     s.align_max = 2.5;
+    s.precursor_constraint = false;
+    s.precursor_tol_da = 1.5;
     assert_eq!(AnalysisSettings::from_text(&s.to_text()), s);
 }
 
@@ -32,14 +34,19 @@ fn the_defaults_are_what_kvantx_starts_with() {
         (Mode::Curve, Basis::Ms2, PeakMethod::Adaptive)
     );
     assert_eq!(s.zoom, 1.0);
+    assert!(
+        s.precursor_constraint && s.precursor_tol_da == 0.5,
+        "MS2 extraction is precursor-specific by default"
+    );
 }
 
 #[test]
 fn hand_edited_settings_are_clamped_and_unknown_keys_ignored() {
     let s = AnalysisSettings::from_text(
-        "tol=1e9\nrt_win=-5\nzoom=100\nweighting=9\nmode=nonsense\npeak_method=bogus\nratio_tol=0\nalign_max=NaN\nfoo=bar\nno separator\n",
+        "tol=1e9\nprecursor_tol_da=1e9\nrt_win=-5\nzoom=100\nweighting=9\nmode=nonsense\npeak_method=bogus\nratio_tol=0\nalign_max=NaN\nfoo=bar\nno separator\n",
     );
     assert_eq!(s.tol, 1000.0);
+    assert_eq!(s.precursor_tol_da, 50.0);
     assert_eq!(s.rt_win, 0.01);
     assert_eq!(s.zoom, 3.0);
     assert_eq!(s.weighting, 2);

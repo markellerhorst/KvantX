@@ -28,6 +28,10 @@ pub struct AnalysisSettings {
     pub peak_method: PeakMethod,
     /// MS1 precursor or MS2 product ions.
     pub basis: Basis,
+    /// Whether MS2 extraction is restricted to the scans whose isolation window contains the precursor of the target (for targets that have one).
+    pub precursor_constraint: bool,
+    /// Half-width in Da of the precursor window for scans that record no isolation window.
+    pub precursor_tol_da: f64,
     /// Zoom factor of the user interface.
     pub zoom: f32,
     /// Whether retention times are aligned when a file is imported.
@@ -49,6 +53,8 @@ impl Default for AnalysisSettings {
             mode: Mode::Curve,
             peak_method: PeakMethod::Adaptive,
             basis: Basis::Ms2,
+            precursor_constraint: true,
+            precursor_tol_da: 0.5,
             zoom: 1.0,
             align_on: false,
             align_max: 1.0,
@@ -88,6 +94,11 @@ impl AnalysisSettings {
                 }
                 .into(),
             ),
+            kv(
+                "precursor_constraint",
+                self.precursor_constraint.to_string(),
+            ),
+            kv("precursor_tol_da", self.precursor_tol_da.to_string()),
             kv("zoom", self.zoom.to_string()),
             kv("align_on", self.align_on.to_string()),
             kv("align_max", self.align_max.to_string()),
@@ -143,6 +154,16 @@ impl AnalysisSettings {
                     }
                 }
                 "basis" => self.basis = if v == "ms1" { Basis::Ms1 } else { Basis::Ms2 },
+                "precursor_constraint" => {
+                    if let Ok(x) = v.parse() {
+                        self.precursor_constraint = x;
+                    }
+                }
+                "precursor_tol_da" => {
+                    if let Some(x) = v.parse::<f64>().ok().filter(|x| x.is_finite()) {
+                        self.precursor_tol_da = x.clamp(0.01, 50.0);
+                    }
+                }
                 "zoom" => {
                     if let Some(x) = v.parse::<f32>().ok().filter(|x| x.is_finite()) {
                         self.zoom = x.clamp(0.5, 3.0);

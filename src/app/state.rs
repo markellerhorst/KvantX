@@ -1,6 +1,7 @@
 //! State of the application: the data types, the application struct and its constants.
 
 use crate::analysis::calibration::Fit;
+use crate::analysis::engine::Specificity;
 use crate::app::layout::Layout;
 use crate::domain::run::Diagnostic;
 use crate::domain::settings::AnalysisSettings;
@@ -173,6 +174,8 @@ pub struct Cell {
     pub conc: f64,
     /// Reason given for the last manual change of the boundaries (empty if none).
     pub reason: String,
+    /// How specific the extracted traces are for the target (set when the traces are computed).
+    pub specificity: Option<Specificity>,
 }
 
 impl Cell {
@@ -188,6 +191,7 @@ impl Cell {
             include: true,
             conc: 0.0,
             reason: String::new(),
+            specificity: None,
         }
     }
 }
@@ -344,6 +348,8 @@ pub struct App {
     pub(crate) prefs_dirty: bool,
     /// The (file, target) whose reason is in the reason box.
     pub(crate) reason_for: Option<(usize, usize)>,
+    /// Whether that cell had manual boundaries when the box was last synchronised.
+    pub(crate) reason_was_manual: bool,
     pub(crate) show_prefs: bool,
     pub(crate) reset_cal: bool,
     pub(crate) zoom_chrom: Option<[f64; 2]>,

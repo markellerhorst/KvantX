@@ -159,6 +159,23 @@ pub fn scan_info(d: &MzData, l: u8, j: usize) -> String {
     }
 }
 
+/// Description of the scan of `level` (1 or 2) that is closest in time to `rt` (retention time in the file, without any shift).
+#[must_use]
+pub fn scan_info_at(d: &MzData, level: u8, rt: f64) -> String {
+    let scans = if level == 1 { &d.ms1 } else { &d.spectra };
+    if scans.is_empty() {
+        return scan_info(d, level, 0);
+    }
+    let after = scans.partition_point(|s| s.rt < rt).min(scans.len() - 1);
+    let before = after.saturating_sub(1);
+    let nearest = if (scans[after].rt - rt).abs() < (scans[before].rt - rt).abs() {
+        after
+    } else {
+        before
+    };
+    scan_info(d, level, nearest)
+}
+
 /// Integration boundary closest to the pointer, if one is within `max_px` pixels.
 ///
 /// `px_per_unit` converts the distance in plot units (minutes) to screen pixels.

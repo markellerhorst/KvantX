@@ -57,7 +57,7 @@ fn smoothing_leaves_a_quadratic_unchanged_and_the_derivative_of_a_line_is_its_sl
         .map(|i| [i as f64 * 0.01, 5.0 * i as f64 * 0.01])
         .collect();
     let d = smoothing::derivative(&line);
-    for (i, &val) in (3..).zip(&d[3..27]) {
+    for (i, &val) in d.iter().enumerate().take(27).skip(3) {
         assert!((val - 5.0).abs() < 1e-9, "point {}", i);
     }
 }
@@ -181,4 +181,98 @@ fn the_methods_are_selected_by_key() {
     assert_eq!(PeakMethod::from_key("unknown"), None);
     assert!(!peaks::finder(PeakMethod::Legacy).subtracts_baseline());
     assert!(peaks::finder(PeakMethod::Adaptive).subtracts_baseline());
+}
+
+/// A Gaussian peak sampled at irregular times (the scan cycle varies by +-50 %), with noise.
+fn irregular_trace(seed: u64) -> Vec<[f64; 2]> {
+    let mut rng = Random(seed);
+    let mut t = 0.0;
+    (0..1000)
+        .map(|_| {
+            t += 0.01 * (0.5 + rng.uniform());
+            let y = 1000.0 * (-0.5 * ((t - 5.0) / 0.05).powi(2)).exp() + 5.0 * rng.normal();
+            [t, y.max(0.0)]
+        })
+        .collect()
+}
+
+#[test]
+fn the_adaptive_method_handles_irregular_sampling_explicitly() {
+    let x = irregular_trace(17);
+    assert_eq!(
+        smoothing::classify_sampling(&x),
+        smoothing::Uniformity::Irregular
+    );
+    let peak = AdaptiveFinder { min_snr: 3.0 }
+        .find(&x, Some(5.0), 0.3)
+        .expect("a peak");
+    assert!((peak.apex - 5.0).abs() < 0.05, "apex {}", peak.apex);
+    let found = integration::integrate(&x, peak.start, peak.end, true);
+    let reference = integration::integrate(&x, 4.6, 5.4, true);
+    assert!(
+        (found - reference).abs() / reference < 0.06,
+        "{found} vs {reference}"
+    );
+}
+
+#[test]
+fn sampling_is_classified_and_resampling_is_exact_for_a_line() {
+    let uniform: Vec<[f64; 2]> = (0..50).map(|i| [i as f64 * 0.02, 1.0]).collect();
+    assert_eq!(
+        smoothing::classify_sampling(&uniform),
+        smoothing::Uniformity::Uniform
+    );
+    let slightly_off: Vec<[f64; 2]> = (0..50)
+        .map(|i| [i as f64 * 0.02 + if i % 2 == 0 { 0.0009 } else { 0.0 }, 1.0])
+        .collect();
+    assert_eq!(
+        smoothing::classify_sampling(&slightly_off),
+        smoothing::Uniformity::Uniform,
+        "within 10 % of the median interval"
+    );
+    for bad in [
+        vec![[0.0, 1.0]],
+        vec![[0.0, 1.0], [0.0, 2.0]],
+        vec![[0.0, 1.0], [1.0, f64::NAN]],
+        vec![[1.0, 1.0], [0.5, 2.0]],
+    ] {
+        assert_eq!(
+            smoothing::classify_sampling(&bad),
+            smoothing::Uniformity::Invalid,
+            "{bad:?}"
+        );
+        assert!(smoothing::resample_uniform(&bad).is_none());
+    }
+    let line: Vec<[f64; 2]> = [0.0, 0.3, 1.1, 1.5, 3.0]
+        .iter()
+        .map(|&t| [t, 2.0 * t + 1.0])
+        .collect();
+    let grid = smoothing::resample_uniform(&line).unwrap();
+    assert!(
+        grid.windows(2)
+            .all(|w| (w[1][0] - w[0][0] - (grid[1][0] - grid[0][0])).abs() < 1e-12),
+        "uniform grid"
+    );
+    assert!(
+        grid.iter()
+            .all(|p| (p[1] - (2.0 * p[0] + 1.0)).abs() < 1e-9),
+        "a line is reproduced exactly"
+    );
+}
+
+#[test]
+fn an_invalid_trace_has_no_adaptive_peak() {
+    let finder = AdaptiveFinder { min_snr: 3.0 };
+    let mut x = trace(&[(5.0, 1000.0, 0.05)], |_| 0.0, 1.0, 3);
+    x[100][0] = x[99][0];
+    assert!(
+        finder.find(&x, Some(5.0), 0.3).is_none(),
+        "times that do not increase"
+    );
+    let mut y = trace(&[(5.0, 1000.0, 0.05)], |_| 0.0, 1.0, 3);
+    y[500][1] = f64::NAN;
+    assert!(
+        finder.find(&y, Some(5.0), 0.3).is_none(),
+        "a non-finite intensity"
+    );
 }

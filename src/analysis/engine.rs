@@ -5,7 +5,8 @@
 //! is plain data. A reader that produces a run, native or conversion-backed, can be replaced without
 //! touching anything in here.
 
-use super::{integration, peaks, xic};
+use super::xic::{self, PrecursorFilter};
+use super::{integration, peaks};
 use crate::domain::settings::AnalysisSettings;
 use crate::domain::types::Basis;
 use crate::domain::{Analyte, MzData};
@@ -31,6 +32,54 @@ pub struct AnalysisInput<'a> {
     pub manual: &'a [Option<(f64, f64)>],
 }
 
+/// Why a product-ion extraction was not restricted to the precursor of the target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnconstrainedReason {
+    /// The setting is off.
+    SwitchedOff,
+    /// The target has no precursor m/z.
+    NoPrecursorDefined,
+}
+
+/// How specific an extracted trace is for its target. It is shown with every result, so that a trace
+/// that could contain another precursor's fragments is never mistaken for a precursor-specific one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Specificity {
+    /// The MS1 signal at the precursor m/z; no fragmentation is involved.
+    Ms1Precursor,
+    /// Product ions of all MS2 scans, whatever their precursor: another precursor that gives the same
+    /// fragment contributes to the trace.
+    ProductIonOnly(UnconstrainedReason),
+    /// Only MS2 scans whose isolation window contains the precursor of the target were used.
+    PrecursorConstrained {
+        /// Scans used.
+        scans_used: usize,
+        /// Scans left out because they fragmented another precursor.
+        scans_other_precursor: usize,
+        /// Scans left out because they record no precursor (their assignment cannot be verified).
+        scans_without_precursor: usize,
+    },
+}
+
+impl Specificity {
+    /// One line for the user interface and reports.
+    #[must_use]
+    pub fn label(&self) -> String {
+        match self {
+            Specificity::Ms1Precursor => "MS1 signal at the precursor m/z".to_string(),
+            Specificity::ProductIonOnly(UnconstrainedReason::SwitchedOff) => {
+                "product ions of all MS2 scans (precursor restriction switched off): not precursor-specific".to_string()
+            }
+            Specificity::ProductIonOnly(UnconstrainedReason::NoPrecursorDefined) => {
+                "product ions of all MS2 scans (the target has no precursor m/z): not precursor-specific".to_string()
+            }
+            Specificity::PrecursorConstrained { scans_used, scans_other_precursor, scans_without_precursor } => format!(
+                "precursor-constrained: {scans_used} scans used, {scans_other_precursor} of another precursor and {scans_without_precursor} without precursor metadata left out"
+            ),
+        }
+    }
+}
+
 /// The result for one target in one run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TargetResult {
@@ -44,6 +93,8 @@ pub struct TargetResult {
     pub manual: bool,
     /// Integrated area of every trace (intensity times seconds); zeros without boundaries.
     pub areas: Vec<f64>,
+    /// How specific the traces are for the target.
+    pub specificity: Specificity,
 }
 
 /// The results for every target of a run.
@@ -103,6 +154,21 @@ impl AnalysisEngine {
         }
     }
 
+    /// The precursor restriction that applies to `target` with these settings, if any.
+    #[must_use]
+    pub fn precursor_filter(
+        settings: &AnalysisSettings,
+        target: &Analyte,
+    ) -> Option<PrecursorFilter> {
+        if settings.basis != Basis::Ms2 || !settings.precursor_constraint {
+            return None;
+        }
+        target.precursor.map(|mz| PrecursorFilter {
+            mz,
+            fallback_tol_da: settings.precursor_tol_da,
+        })
+    }
+
     fn validate_settings(settings: &AnalysisSettings) -> Result<(), AnalysisError> {
         if !(settings.tol.is_finite() && settings.tol > 0.0) {
             return Err(AnalysisError::InvalidSettings(
@@ -112,6 +178,11 @@ impl AnalysisEngine {
         if !(settings.rt_win.is_finite() && settings.rt_win > 0.0) {
             return Err(AnalysisError::InvalidSettings(
                 "the retention-time window must be a positive number".into(),
+            ));
+        }
+        if !(settings.precursor_tol_da.is_finite() && settings.precursor_tol_da > 0.0) {
+            return Err(AnalysisError::InvalidSettings(
+                "the precursor window must be a positive number".into(),
             ));
         }
         Ok(())
@@ -155,18 +226,63 @@ impl AnalysisEngine {
         } else {
             &run.spectra
         };
-        let traces: Vec<Vec<[f64; 2]>> = Self::trace_mz(settings.basis, target)
-            .into_iter()
-            .map(|mz| {
-                let mut trace = xic::extract(spectra, mz, Self::tol_da(settings, mz));
-                if rt_shift != 0.0 {
-                    for point in trace.iter_mut() {
-                        point[0] += rt_shift;
-                    }
+        let mzs = Self::trace_mz(settings.basis, target);
+        let (mut traces, specificity): (Vec<Vec<[f64; 2]>>, Specificity) =
+            match Self::precursor_filter(settings, target) {
+                Some(filter) => {
+                    let mut counts = (0, 0, 0);
+                    let traces = mzs
+                        .iter()
+                        .map(|&mz| {
+                            let f = xic::extract_for_precursor(
+                                spectra,
+                                mz,
+                                Self::tol_da(settings, mz),
+                                filter,
+                            );
+                            counts = (f.used, f.other_precursor, f.no_precursor);
+                            f.trace
+                        })
+                        .collect();
+                    let (scans_used, scans_other_precursor, scans_without_precursor) = counts;
+                    (
+                        traces,
+                        Specificity::PrecursorConstrained {
+                            scans_used,
+                            scans_other_precursor,
+                            scans_without_precursor,
+                        },
+                    )
                 }
-                trace
-            })
-            .collect();
+                None => {
+                    let traces = mzs
+                        .iter()
+                        .map(|&mz| xic::extract(spectra, mz, Self::tol_da(settings, mz)))
+                        .collect();
+                    let specificity = if settings.basis == Basis::Ms1 {
+                        Specificity::Ms1Precursor
+                    } else if settings.precursor_constraint {
+                        Specificity::ProductIonOnly(UnconstrainedReason::NoPrecursorDefined)
+                    } else {
+                        Specificity::ProductIonOnly(UnconstrainedReason::SwitchedOff)
+                    };
+                    (traces, specificity)
+                }
+            };
+        if traces
+            .iter()
+            .flatten()
+            .any(|p| !p[0].is_finite() || !p[1].is_finite())
+        {
+            return Err(AnalysisError::InvalidInput(
+                "the run contains non-finite retention times or intensities".into(),
+            ));
+        }
+        if rt_shift != 0.0 {
+            for point in traces.iter_mut().flatten() {
+                point[0] += rt_shift;
+            }
+        }
         let finder = peaks::finder(settings.peak_method);
         let (boundaries, apex, is_manual) = match manual {
             Some(window) => (Some(window), None, true),
@@ -189,6 +305,7 @@ impl AnalysisEngine {
             apex,
             manual: is_manual,
             areas,
+            specificity,
         })
     }
 

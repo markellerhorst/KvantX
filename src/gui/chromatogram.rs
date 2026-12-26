@@ -63,8 +63,8 @@ impl App {
                     }
                 })
                 .collect();
-            let scan_of = |f: usize, l: u8, j: usize| -> String {
-                plotting::scan_info(&self.samples[f].data, l, j)
+            let scan_of = |f: usize, l: u8, t: f64| {
+                plotting::scan_info_at(&self.samples[f].data, l, t - self.samples[f].rt_shift)
             };
             ui.weak("drag a box = zoom · grab a boundary line to move it · click = pin the scan · right-click = menu");
             let plot_style = enlarge_plot_fonts(ui);
@@ -234,12 +234,8 @@ impl App {
         };
         let mut changed = false;
         let mut done = false;
-        if self.reason_for != Some((s, a)) {
-            self.reason_for = Some((s, a));
-            if self.samples[s].cells[a].manual {
-                self.reason = self.samples[s].cells[a].reason.clone();
-            }
-        }
+        self.sync_reason_box(s, a);
+        let multiple = self.shown().len() > 1;
         let mut reason_done = false;
         ui.horizontal(|ui| {
             if found {
@@ -259,11 +255,21 @@ impl App {
                 changed = true;
                 done = true;
             }
-            ui.label("Reason for manual change:");
-            let reason_box =
-                ui.add(egui::TextEdit::singleline(&mut self.reason).desired_width(260.0));
-            reason_done = reason_box.lost_focus();
+            if !multiple {
+                ui.label("Reason for manual change:");
+                let reason_box =
+                    ui.add(egui::TextEdit::singleline(&mut self.reason).desired_width(260.0));
+                reason_done = reason_box.lost_focus();
+            }
         });
+        if let Some(sp) = self
+            .samples
+            .get(s)
+            .and_then(|sm| sm.cells.get(a))
+            .and_then(|c| c.specificity.as_ref())
+        {
+            ui.weak(format!("Extraction: {}", sp.label()));
+        }
         if reason_done {
             self.set_reason(s, a);
         }
@@ -486,8 +492,8 @@ impl App {
         let mut zoom_c = self.zoom_chrom;
         let mut reset_req = false;
         {
-            let scan_of = |f: usize, l: u8, j: usize| -> String {
-                plotting::scan_info(&self.samples[f].data, l, j)
+            let scan_of = |f: usize, l: u8, t: f64| {
+                plotting::scan_info_at(&self.samples[f].data, l, t - self.samples[f].rt_shift)
             };
             ui.weak("drag a box = zoom · click = pin the nearest MS2 scan · right-click = menu");
             let plot_style = enlarge_plot_fonts(ui);

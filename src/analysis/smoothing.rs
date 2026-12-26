@@ -85,3 +85,71 @@ pub fn noise_sigma(y: &[f64], smoothed: &[f64]) -> f64 {
     let deviations: Vec<f64> = residual.iter().map(|r| (r - m).abs()).collect();
     1.4826 * median(&deviations) / (2.0f64 / 3.0).sqrt()
 }
+
+/// How regularly a trace is sampled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Uniformity {
+    /// Every interval is within 10 % of the median interval.
+    Uniform,
+    /// Intervals vary more: the fixed-coefficient filters above would be wrong.
+    Irregular,
+    /// Fewer than two points, a non-finite value, or times that do not strictly increase.
+    Invalid,
+}
+
+fn intervals(trace: &[[f64; 2]]) -> Vec<f64> {
+    trace.windows(2).map(|w| w[1][0] - w[0][0]).collect()
+}
+
+/// Classifies the sampling of `trace` (`[time, intensity]`).
+#[must_use]
+pub fn classify_sampling(trace: &[[f64; 2]]) -> Uniformity {
+    if trace.len() < 2 || trace.iter().any(|p| !p[0].is_finite() || !p[1].is_finite()) {
+        return Uniformity::Invalid;
+    }
+    let dts = intervals(trace);
+    if dts.iter().any(|d| *d <= 0.0) {
+        return Uniformity::Invalid;
+    }
+    let median = median(&dts);
+    if dts.iter().all(|d| (d - median).abs() <= 0.1 * median) {
+        Uniformity::Uniform
+    } else {
+        Uniformity::Irregular
+    }
+}
+
+/// Resamples an irregularly sampled trace to a uniform grid with the median interval, by linear
+/// interpolation, so that the fixed-coefficient filters apply. Gaps are bridged by straight lines
+/// (no data are invented beyond that), and noise between neighboring points becomes correlated.
+/// `None` for an invalid trace or a grid of more than 200 000 points.
+#[must_use]
+pub fn resample_uniform(trace: &[[f64; 2]]) -> Option<Vec<[f64; 2]>> {
+    if classify_sampling(trace) == Uniformity::Invalid {
+        return None;
+    }
+    let step = median(&intervals(trace));
+    let first = trace[0][0];
+    let n = ((trace[trace.len() - 1][0] - first) / step).round() as usize + 1;
+    if n > 200_000 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(n);
+    let mut j = 0;
+    for i in 0..n {
+        let t = first + i as f64 * step;
+        while j + 2 < trace.len() && trace[j + 1][0] < t {
+            j += 1;
+        }
+        let ([x0, y0], [x1, y1]) = (trace[j], trace[j + 1]);
+        let y = if t <= x0 {
+            y0
+        } else if t >= x1 {
+            y1
+        } else {
+            y0 + (y1 - y0) * (t - x0) / (x1 - x0)
+        };
+        out.push([t, y]);
+    }
+    Some(out)
+}

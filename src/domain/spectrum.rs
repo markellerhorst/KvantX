@@ -13,10 +13,12 @@ pub struct Spectrum {
     pub inten: Vec<f32>,
     /// m/z of the fragmented precursor ion (MS2 only): selected ion m/z, else the isolation window target; None if not recorded.
     pub precursor: Option<f64>,
+    /// Offsets (lower, upper) in m/z of the isolation window around the precursor, if the file records both.
+    pub isolation: Option<(f32, f32)>,
 }
 
 /// The MS1 and MS2 content of one mzML file, held in memory.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct MzData {
     /// File name, for display.
     pub name: String,

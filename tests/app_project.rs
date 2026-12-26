@@ -207,3 +207,45 @@ fn a_reason_can_be_given_after_the_boundaries_changed_and_is_audited_stored_and_
     a.undo();
     assert_eq!(a.samples[0].cells[0].reason, "");
 }
+
+#[test]
+fn the_reason_box_follows_the_selected_cell() {
+    let mut a = app();
+    targets(&mut a);
+    add(&mut a, 0, 0.0, 1.0);
+    add(&mut a, 1, 0.0, 1.0);
+    a.reason = "reason of file 0".into();
+    a.apply_edit(0, 0, 4.9, 5.1);
+    a.commit(0, 0);
+    a.sync_reason_box(0, 0);
+    assert_eq!(
+        a.reason, "reason of file 0",
+        "a manual cell shows its stored reason"
+    );
+    a.sync_reason_box(1, 0);
+    assert_eq!(a.reason, "", "automatic boundaries: the box is blank");
+    a.reason = "typed before the change".into();
+    a.sync_reason_box(1, 0);
+    assert_eq!(
+        a.reason, "typed before the change",
+        "text typed for the same cell is kept"
+    );
+    a.apply_edit(1, 0, 4.8, 5.2);
+    a.sync_reason_box(1, 0);
+    assert_eq!(
+        a.reason, "typed before the change",
+        "it survives the cell becoming manual"
+    );
+    a.commit(1, 0);
+    assert_eq!(a.samples[1].cells[0].reason, "typed before the change");
+    a.sync_reason_box(0, 0);
+    assert_eq!(
+        a.reason, "reason of file 0",
+        "switching back loads the stored reason again"
+    );
+    a.sync_reason_box(1, 0);
+    assert_eq!(a.reason, "typed before the change");
+    a.samples[1].cells[0].manual = false;
+    a.sync_reason_box(1, 0);
+    assert_eq!(a.reason, "", "back to automatic boundaries clears the box");
+}

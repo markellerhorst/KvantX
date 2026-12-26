@@ -122,6 +122,20 @@ impl PeakFinder for AdaptiveFinder {
         if trace.len() < 15 {
             return None;
         }
+        // The smoothing and derivative coefficients assume equal intervals. An irregular trace (the
+        // scan cycle varies) is resampled to its median interval first; an invalid one has no peak.
+        let resampled;
+        let trace: &[[f64; 2]] = match smoothing::classify_sampling(trace) {
+            smoothing::Uniformity::Uniform => trace,
+            smoothing::Uniformity::Irregular => {
+                resampled = smoothing::resample_uniform(trace)?;
+                &resampled
+            }
+            smoothing::Uniformity::Invalid => return None,
+        };
+        if trace.len() < 15 {
+            return None;
+        }
         let y: Vec<f64> = trace.iter().map(|p| p[1]).collect();
         let ys = smoothing::smooth(&y);
         let d = smoothing::derivative(trace);

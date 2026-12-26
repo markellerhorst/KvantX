@@ -59,7 +59,7 @@ impl App {
             spec_autofit: true, follow_hover: false, pinned_scan: None, hover: None,
             col_w: [0.0; 4], embed_raw: true, saving: 0, capture: None,
             layout: Layout::default(), layout_gen: 0, saved_layout: Layout::default(), saved_settings: AnalysisSettings::default(), theme: Theme::System, saved_theme: Theme::System, applied_theme: None, styled_dark: None,
-            panel_height: 400.0, reason_for: None, new_project_form: None, prefs_dirty: false,
+            panel_height: 400.0, reason_for: None, reason_was_manual: false, new_project_form: None, prefs_dirty: false,
             show_prefs: false, reset_cal: false, zoom_chrom: None, zoom_spec: None, reset_chrom: false, reset_spec: false, spec_last: None, assign_target: 0, assign_conc: 1.0, quick_mz: 100.0, quick_level: 1,
         }
     }

@@ -56,6 +56,8 @@ fn scan_no(id: &str) -> Option<u32> {
 
 /// The spectrum that is currently being read.
 struct Cur {
+    iso_lo: Option<f32>,
+    iso_hi: Option<f32>,
     level: u32,
     rt: f64,
     scan: u32,
@@ -82,6 +84,7 @@ fn finish(mut c: Cur) -> Option<Spectrum> {
         mz: c.mz,
         inten: c.inten,
         precursor: c.prec.or(c.iso),
+        isolation: c.iso_lo.zip(c.iso_hi),
     })
 }
 
@@ -192,6 +195,8 @@ pub fn parse_bytes(name: &str, bytes: &[u8]) -> Result<MzData, String> {
                         inten: vec![],
                         prec: None,
                         iso: None,
+                        iso_lo: None,
+                        iso_hi: None,
                     });
                 }
                 "binaryDataArray" if !selfc => {
@@ -215,6 +220,18 @@ pub fn parse_bytes(name: &str, bytes: &[u8]) -> Result<MzData, String> {
                                 c.prec = val.parse().ok();
                             } else if acc == "MS:1000827" {
                                 c.iso = val.parse().ok();
+                            } else if acc == "MS:1000828" {
+                                c.iso_lo = val
+                                    .parse::<f32>()
+                                    .ok()
+                                    .filter(|v| v.is_finite())
+                                    .map(f32::abs);
+                            } else if acc == "MS:1000829" {
+                                c.iso_hi = val
+                                    .parse::<f32>()
+                                    .ok()
+                                    .filter(|v| v.is_finite())
+                                    .map(f32::abs);
                             } else if acc == "MS:1000016" {
                                 let v: f64 = val.parse().unwrap_or(0.0);
                                 let sec = attr(tag, "unitAccession") == Some("UO:0000010")

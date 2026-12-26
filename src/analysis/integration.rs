@@ -13,6 +13,10 @@ fn y_at(x: &[[f64; 2]], t: f64) -> f64 {
 /// Trapezoidal area over [a,b] in intensity*seconds, boundaries interpolated exactly.
 #[must_use]
 pub fn integrate(x: &[[f64; 2]], a: f64, b: f64, baseline: bool) -> f64 {
+    // a reversed, empty or non-finite interval has no area (it must not turn the baseline term positive)
+    if !(a.is_finite() && b.is_finite() && a < b) {
+        return 0.0;
+    }
     let mut area = 0.0;
     for w in x.windows(2) {
         let (x0, y0, x1, y1) = (w[0][0], w[0][1], w[1][0], w[1][1]);
