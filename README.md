@@ -22,8 +22,13 @@ or **concentrations from standard curves** measured in the same project. Integra
 - Several targets per project, each with its own standard curve; replicates, per-point exclusion, areas-only mode, results matrix
 - **Two peak-finding methods** (legacy and adaptive) to choose from, and manual boundaries per file with a reason
 - Quantify on the **MS2 product-ion area** or the **MS1 precursor area**; ion-ratio checks; retention-time alignment
+- New analyses default to **areas only, MS1**. Standard-curve quantification and MS2 remain available in Analysis settings.
+- Optional internal-standard response ratios and mean-of-all-blanks subtraction. Blank subtraction is off by default; raw, blank and corrected responses are exported.
+- Precursor-aware MS2 extraction checks isolation windows when available and uses a configurable fallback window.
 - Dockable panels (files, chromatogram, compound information, MS2 spectrum), light / dark / system theme, savable window layouts, zoom with Ctrl +/-/0
 - Hover read-out, zoom box, panning, quick extracted-ion chromatogram for any m/z; export of figures (PNG, SVG) and data (CSV)
+- Calibration residuals can be saved from their right-click menu. The displayed MS2 scan is marked on the chromatogram, and the marker is omitted from figure exports.
+- Arrow keys navigate files or scans and repeat when held.
 - Undo / redo, versioned `.kvantx` projects (see `docs/PROJECT_FORMAT.md`) that record input hashes, settings, manual changes with reasons and an audit anchor, and can embed the raw files
 
 ## Build
@@ -44,9 +49,11 @@ Thermo import is therefore **conversion-backed**, not native RAW parsing; mzML f
 ## How to use
 0. A dialog asks for the m/z window (default 5 ppm), the default saving folder, the integration method (default Savitzky-Golay based *Adaptive*), your user name and whether projects embed the raw files. It opens at the first start (with the location of ThermoRawFileParser) and for every new project; it is pre-filled from your last session.
 1. Drop a target table (`.csv`) and your `.raw` / `.mzML` files onto the window (an example is in `examples/target_table_example.csv`).
-2. **Calibration** workspace: mark the standard files, give their concentrations per target and check the target table.
+2. For concentrations, select standard-curve mode in Analysis settings. In **Calibration setup**, select files in the table with Ctrl/Shift and edit a target concentration cell to apply the value to the selection. Optionally assign internal standards or enable blank subtraction in Analysis settings.
 3. **Analyze** workspace: check the integrated peaks (drag the boundary lines if needed, give a reason), select the signal and peak method under *Settings → Analysis settings*.
 4. **Results** workspace or *Export*: areas and concentrations with flags. Save everything as a `.kvantx` project.
+
+QC is a sample classification. QC files are processed like unknowns and are excluded from calibration fits. Dedicated QC acceptance rules and trend monitoring are not implemented.
 
 **Target table** (`name,rt_min,ions`; header optional): `rt_min` in minutes or `n/a` (strongest peak of the run); `ions` are MS2 product ions separated by `;`, the **first is the quantifier**;
 an optional `p:<m/z>` gives the MS1 precursor.
@@ -77,7 +84,7 @@ $$\tilde y_i=\frac{-2y_{i-3}+3y_{i-2}+6y_{i-1}+7y_i+6y_{i+1}+3y_{i+2}-2y_{i+3}}{
 
 $$d_i=\frac{1}{28\,\Delta t}\sum_{j=-3}^{3} j\,y_{i+j}\qquad\text{(slope of the same fit)}$$
 
-$$\hat\sigma=\frac{1.4826\,\operatorname{MAD}(y-\tilde y)}{\sqrt{2/3}},\qquad \operatorname{MAD}(r)=\operatorname*{median}_i\,\bigl|r_i-\operatorname{median}(r)\bigr|$$
+$$\hat\sigma=\frac{1.4826\,\mathrm{MAD}(y-\tilde y)}{\sqrt{2/3}},\qquad \mathrm{MAD}(r)=\mathrm{median}_i\,\bigl|r_i-\mathrm{median}(r)\bigr|$$
 
 Candidates are the local maxima of $\tilde y$ inside the RT window, ranked by prominence. The boundaries are where the slope returns to the noise level, with the threshold
 
@@ -103,7 +110,7 @@ Flags: *ND* (no peak), *outside cal range*, *PEAK IN BLANK*, *accuracy > 15 %* o
 
 **5. Retention-time alignment** (optional). The shift of a run is the lag with the highest cross-correlation of its high-pass filtered total-ion chromatogram $s$ with that of the reference run $r$, limited to $\pm\tau_{\max}$:
 
-$$\hat\tau=\operatorname*{arg\,max}_{|\tau|\le\tau_{\max}}\ \sum_t r(t)\,s(t+\tau).$$
+$$\hat\tau=\mathrm{arg\,max}_{|\tau|\le\tau_{\max}}\ \sum_t r(t)\,s(t+\tau).$$
 
 ## Status and limits
 - KvantX is **not analytically validated**. Software tests establish software behavior on synthetic data, not analytical validity.
@@ -120,6 +127,8 @@ $$\hat\tau=\operatorname*{arg\,max}_{|\tau|\le\tau_{\max}}\ \sum_t r(t)\,s(t+\ta
 - Hostile input is expected: no `unsafe`, bounded decoders, checked lengths, no shell. ThermoRawFileParser is looked up only in the preferences, `$THERMO_RAW_FILE_PARSER` and `tools/`.
 
 ## Credits
+- Program development with help from Claude Sonnet 5.5 Medium and ChatGPT Luna 6 Medium.
+- Application icon created with help from Google Gemini.
 - [ThermoRawFileParser](https://github.com/CompOmics/ThermoRawFileParser) (CompOmics, Apache-2.0), used as an external program; Thermo RawFileReader libraries are subject to Thermo's license.
 - [egui / eframe / egui_plot](https://github.com/emilk/egui) (MIT / Apache-2.0), [rfd](https://github.com/PolyMeilex/rfd) (MIT), `winresource` (MIT), see `THIRD_PARTY_NOTICES.md`.
 - Application icon `img/kvantx-ico.*`.
