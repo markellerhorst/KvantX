@@ -35,7 +35,7 @@ or **concentrations from standard curves** measured in the same project. Integra
 ## Releases
 
 Platform packages can be built through the tag-triggered GitHub release
-workflow. See [Publishing a release](docs/RELEASING.md) for the version tag,
+workflow. See the [Changelog](CHANGELOG.md) for release notes and [Publishing a release](docs/RELEASING.md) for the version tag,
 draft publication process and available packages.
 
 ## Build
