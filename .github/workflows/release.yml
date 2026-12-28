@@ -1,0 +1,86 @@
+name: Build release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            platform: windows
+            arch: x64
+          - os: macos-15
+            platform: macos
+            arch: arm64
+          - os: macos-15-intel
+            platform: macos
+            arch: x64
+          - os: ubuntu-24.04
+            platform: linux
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check release version
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | node -e "let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>console.log(JSON.parse(s).packages.find(p=>p.name==='kvantx').version))")
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag must match Cargo.toml version v$version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgl1-mesa-dev libx11-dev libxi-dev libxrandr-dev libxcursor-dev libxinerama-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
+      - name: Build
+        run: cargo build --release --locked
+      - name: Package Windows
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist, "package-work/KvantX" | Out-Null
+          Copy-Item target/release/kvantx.exe, LICENSE, THIRD_PARTY_NOTICES.md "package-work/KvantX"
+          Compress-Archive -Path "package-work/KvantX" -DestinationPath "dist/KvantX-$env:VERSION-windows-x64-portable.zip"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup 6 is required on the runner" }
+          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$pwd" "/DOutputDir=$pwd\dist" packaging/windows/kvantx.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package macOS
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: bash packaging/macos/package.sh "$VERSION" "${{ matrix.arch }}"
+      - name: Package Linux
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: bash packaging/linux/package.sh "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kvantx-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  draft-release:
+    needs: packages
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "KvantX $GITHUB_REF_NAME" --generate-notes

@@ -35,3 +35,6 @@ todo.md
 docs/PROJECT_FORMAT_REVISION.md
 docs/PROJECT_FORMAT_REVISION_REVIEWED.md
 docs/IMPLEMENTATION_LEDGER.md
+# Local release packaging output
+/dist/
+/package-work/

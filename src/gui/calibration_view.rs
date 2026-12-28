@@ -151,17 +151,25 @@ impl App {
                                     fmt::sci(c0),
                                     self.settings.units
                                 ));
-                                ui.label(format!("n = {}/{}", used.len(), group.len()));
+                                let excluded = group.iter().filter(|&&i| !self.samples[i].cells[a].include).count();
+                                let unavailable = group.len() - excluded - used.len();
+                                ui.label(format!("n = {}/{}", used.len(), group.len()))
+                                    .on_hover_text(format!("Excluded: {excluded}\nMissing or invalid response: {unavailable}"));
                                 ui.label(
                                     stats
                                         .map(|s| format!("mean {}", fmt::sci(s.mean)))
                                         .unwrap_or_else(|| "mean unavailable".into()),
                                 );
-                                ui.label(
+                                let precision_label = ui.label(
                                     stats
                                         .and_then(|s| s.cv_percent)
                                         .map(|v| format!("RSD {} %", fmt::sci(v)))
                                         .unwrap_or_else(|| "RSD unavailable".into()),
+                                );
+                                precision_label.on_hover_text(
+                                    stats.and_then(|s| s.sd)
+                                        .map(|sd| format!("Sample SD: {}", fmt::sci(sd)))
+                                        .unwrap_or_else(|| "Sample SD requires at least two valid replicates".into())
                                 );
                                 ui.label("");
                                 ui.end_row();

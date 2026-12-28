@@ -31,6 +31,12 @@ or **concentrations from standard curves** measured in the same project. Integra
 - Arrow keys navigate files or scans and repeat when held.
 - Undo / redo, versioned `.kvantx` projects (see `docs/PROJECT_FORMAT.md`) that record input hashes, settings, manual changes with reasons and an audit anchor, and can embed the raw files
 
+## Releases
+
+Platform packages can be built through the tag-triggered GitHub release
+workflow. See [Publishing a release](docs/RELEASING.md) for the version tag,
+draft publication process and available packages.
+
 ## Build
 Requirements: [Rust](https://rustup.rs) 1.95 or newer (edition 2024), as required by the GUI libraries. On Windows the *Visual Studio Build Tools* ("Desktop development with C++"); on macOS the Xcode command-line tools.
 
@@ -125,6 +131,11 @@ $$\hat\tau=\mathrm{arg\,max}_{|\tau|\le\tau_{\max}}\ \sum_t r(t)\,s(t+\tau).$$
 - **Fast, light-weight and minimalist**: one small executable, no database, no background services, a clean interface without decoration.
 - **Layered and testable**: the calculations know nothing about the interface; every layer is tested in `tests/`. See [ARCHITECTURE.md](ARCHITECTURE.md).
 - Hostile input is expected: no `unsafe`, bounded decoders, checked lengths, no shell. ThermoRawFileParser is looked up only in the preferences, `$THERMO_RAW_FILE_PARSER` and `tools/`.
+
+## Verification and release
+See the [scientific verification protocol](docs/SCIENTIFIC_VALIDATION.md) and
+[release readiness checklist](docs/RELEASE_READINESS.md). External-data and
+laboratory validation remain separate from software verification.
 
 ## Credits
 - Program development with help from Claude Sonnet 5.5 Medium and ChatGPT Luna 6 Medium.

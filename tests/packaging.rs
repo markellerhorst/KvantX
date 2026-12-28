@@ -126,15 +126,8 @@ fn no_instrument_data_lies_in_the_repository_tree() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_string();
             if path.is_dir() {
-                if ![
-                    "target",
-                    ".git",
-                    "testData",
-                    "test-data",
-                    "tools",
-                    "KvantX-default",
-                ]
-                .contains(&name.as_str())
+                if !["target", ".git", "testData", "tools", "KvantX-default"]
+                    .contains(&name.as_str())
                 {
                     walk(&path, found);
                 }
