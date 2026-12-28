@@ -6,6 +6,7 @@ use crate::analysis::engine::{AnalysisEngine, AnalysisInput};
 use crate::analysis::integration;
 use crate::analysis::xic::{self, PrecursorMatch};
 use crate::app::state::{App, Cell, WEIGHTS};
+use crate::domain::settings::BlankSubtraction;
 use crate::domain::types::{Basis, Kind, Mode};
 use crate::domain::{Analyte, MzData, Spectrum};
 use crate::support::fmt;
@@ -57,8 +58,8 @@ impl App {
         }
     }
 
-    /// Response used for calibration and quantification, with explicit missing-standard errors.
-    pub fn response_of(
+    /// Response before blank subtraction, including optional internal-standard normalization.
+    pub fn raw_response_of(
         &self,
         file: usize,
         target: usize,
@@ -80,6 +81,60 @@ impl App {
             standard,
             analyte.and_then(|a| a.internal_standard_min_area),
         )
+    }
+
+    /// Preserve the raw response and the applied blank contribution separately.
+    /// All files explicitly classified as Blank participate with equal weight.
+    pub fn response_components(
+        &self,
+        file: usize,
+        target: usize,
+    ) -> Result<calibration::CorrectedResponse, calibration::ResponseError> {
+        let raw = self.raw_response_of(file, target)?;
+        let is_blank = self
+            .samples
+            .get(file)
+            .is_some_and(|s| s.kind == Kind::Blank);
+        let blank = if self.settings.blank_subtraction == BlankSubtraction::None || is_blank {
+            0.0
+        } else {
+            let values = self
+                .samples
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.kind == Kind::Blank)
+                .map(|(i, _)| {
+                    self.raw_response_of(i, target)
+                        .ok()
+                        .filter(|r| *r >= 0.0)
+                        .ok_or(calibration::ResponseError::InvalidBlank)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            if values.is_empty() {
+                return Err(calibration::ResponseError::MissingBlank);
+            }
+            calibration::replicate_statistics(&values)
+                .ok_or(calibration::ResponseError::InvalidBlank)?
+                .mean
+        };
+        let corrected = raw - blank;
+        if !corrected.is_finite() {
+            return Err(calibration::ResponseError::NonFiniteResponse);
+        }
+        Ok(calibration::CorrectedResponse {
+            raw,
+            blank,
+            corrected,
+        })
+    }
+
+    /// Response used for calibration and quantification.
+    pub fn response_of(
+        &self,
+        file: usize,
+        target: usize,
+    ) -> Result<f64, calibration::ResponseError> {
+        self.response_components(file, target).map(|r| r.corrected)
     }
 
     /// Configure an internal standard for one target.
@@ -502,8 +557,13 @@ impl App {
             Err(calibration::ResponseError::PoorInternalStandard) => {
                 return "POOR INTERNAL STANDARD".into();
             }
+            Err(calibration::ResponseError::MissingBlank) => return "MISSING BLANK".into(),
+            Err(calibration::ResponseError::InvalidBlank) => return "INVALID BLANK".into(),
             Err(_) => return "INVALID RESPONSE".into(),
         };
+        if response < 0.0 {
+            f.push("NEGATIVE CORRECTED RESPONSE".into());
+        }
         if c.manual {
             f.push("manual".into());
         }
@@ -656,6 +716,20 @@ impl App {
                 .map(|i| (s, i, "apex of the selected target"));
         }
         None
+    }
+
+    /// Retention time of the displayed MS2 scan, in aligned chromatogram coordinates.
+    /// A hover from the current plot takes precedence when spectrum following is enabled.
+    pub fn spectrum_marker(&self, hover: Option<(usize, f64)>) -> Option<(usize, f64)> {
+        let picked = if self.follow_hover {
+            hover.and_then(|(file, rt)| self.nearest_ms2(file, rt).map(|scan| (file, scan)))
+        } else {
+            None
+        }
+        .or_else(|| self.spectrum_pick().map(|(file, scan, _)| (file, scan)))?;
+        let sample = self.samples.get(picked.0)?;
+        let rt = sample.data.spectra.get(picked.1)?.rt + sample.rt_shift;
+        rt.is_finite().then_some((picked.0, rt))
     }
 
     // ---------------- calibration setup (standards per target, replicates) ----------------

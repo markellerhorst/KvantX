@@ -1,4 +1,4 @@
-//! The `.kvantx` project file (schema 2, described in `docs/PROJECT_FORMAT.md`).
+//! The `.kvantx` project file (schema 3, described in `docs/PROJECT_FORMAT.md`).
 //!
 //! A project is one container file: `[8 bytes magic][u64 length of the manifest][manifest][for every
 //! embedded sample: u64 length + the original bytes]`. The manifest is UTF-8 JSON with an explicit
@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 pub const FORMAT_NAME: &str = "kvantx-project";
 
 /// Schema version this program writes and reads.
-pub const SCHEMA_VERSION: u64 = 2;
+pub const SCHEMA_VERSION: u64 = 3;
 
 /// Largest manifest that is read (64 MiB); real projects need a few kilobytes.
 const MAX_TEXT_BYTES: u64 = 64 << 20;
@@ -342,6 +342,9 @@ impl ProjectFile {
             }
             let value = value_to_setting(value)
                 .ok_or_else(|| format!("setting \"{key}\" must be text, a number or true/false"))?;
+            if key == "blank_subtraction" && value != "none" && value != "mean_all_blanks" {
+                return Err("unknown blank subtraction method".into());
+            }
             if value.chars().count() > MAX_NAME {
                 return Err(format!("setting \"{key}\" is too long"));
             }

@@ -1,5 +1,7 @@
 //! The MS2 spectrum panel.
-use crate::gui::widgets::{color_rgb, enlarge_plot_fonts, pal, plot_outer_rect, safe_name};
+use crate::gui::widgets::{
+    color_rgb, enlarge_plot_fonts, pal, plot_outer_rect, plot_x_label, safe_name,
+};
 
 use crate::app::state::{App, ExportKind};
 use crate::formats::csv;
@@ -103,7 +105,6 @@ impl App {
                     .allow_drag(false)
                     .allow_boxed_zoom(false)
                     .allow_scroll(!alt)
-                    .x_axis_label("m/z")
                     .y_axis_label(if norm {
                         "Intensity (% of maximum)"
                     } else {
@@ -187,6 +188,7 @@ impl App {
                     zoomed_spec = true;
                 }
             });
+            plot_x_label(ui, "m/z");
             let rect = plot_outer_rect(ui, pr.response.rect);
             ui.set_style(plot_style);
             let (x0, x1, y0, y1) = {

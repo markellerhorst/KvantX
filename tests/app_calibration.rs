@@ -206,6 +206,39 @@ fn internal_standard_ratios_drive_calibration_and_survive_serialization() {
 }
 
 #[test]
+fn blank_subtraction_preserves_raw_response_and_rejects_missing_blanks() {
+    use kvantx::analysis::calibration::ResponseError;
+    use kvantx::domain::settings::BlankSubtraction;
+    let mut a = app();
+    targets(&mut a);
+    for i in 0..3 {
+        add(&mut a, i, 0.0, 1.0);
+        a.samples[i].cells[0].found = true;
+    }
+    a.settings.blank_subtraction = BlankSubtraction::MeanOfAllBlanks;
+    assert_eq!(a.response_of(0, 0), Err(ResponseError::MissingBlank));
+    a.samples[0].kind = Kind::Blank;
+    a.samples[1].kind = Kind::Blank;
+    a.samples[0].cells[0].areas[0] = 10.0;
+    a.samples[1].cells[0].areas[0] = 30.0;
+    a.samples[2].cells[0].areas[0] = 15.0;
+    let r = a.response_components(2, 0).unwrap();
+    assert_eq!((r.raw, r.blank, r.corrected), (15.0, 20.0, -5.0));
+    assert_eq!(a.response_of(0, 0), Ok(10.0));
+    let p = a.project_file();
+    let saved = kvantx::formats::project::ProjectFile::from_json(&p.to_json().unwrap()).unwrap();
+    let mut b = app();
+    b.apply_params(&saved.params);
+    assert_eq!(
+        b.settings.blank_subtraction,
+        BlankSubtraction::MeanOfAllBlanks
+    );
+    a.samples[1].cells[0].found = false;
+    assert_eq!(a.response_of(2, 0), Err(ResponseError::InvalidBlank));
+    assert_eq!(a.raw_response_of(2, 0), Ok(15.0));
+}
+
+#[test]
 fn ms1_basis_quantifies_the_precursor_signal() {
     let mut a = app();
     a.analytes = targets::parse_table("name,rt,ions\nSynth,5.0,150;250;p:500\n").unwrap();

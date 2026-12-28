@@ -1,6 +1,6 @@
 //! Chromatogram views: the target view with editable boundaries, overlays and the quick extracted-ion chromatogram.
 use crate::gui::widgets::{
-    dv_mz, dv_rt, enlarge_plot_fonts, pal, plot_outer_rect, safe_name, svg_series,
+    dv_mz, dv_rt, enlarge_plot_fonts, pal, plot_outer_rect, plot_x_label, safe_name, svg_series,
 };
 
 use crate::analysis::integration;
@@ -75,7 +75,6 @@ impl App {
                     .allow_boxed_zoom(false)
                     .allow_scroll(!alt)
                     .legend(Legend::default())
-                    .x_axis_label("Retention time (min)")
                     .y_axis_label(if norm {
                         "Intensity (% of maximum)"
                     } else {
@@ -88,6 +87,19 @@ impl App {
             }
             let pr = plot.show(ui, |pu| {
                 draw_series!(pu, &series, hover, scan_of, capturing);
+                if self.layout.spectrum && !capturing {
+                    if let Some((file, rt)) =
+                        self.spectrum_marker(hover.as_ref().map(|h| (h.file, h.rt)))
+                    {
+                        if file == s {
+                            pu.vline(
+                                VLine::new(rt)
+                                    .color(Color32::from_rgb(0, 170, 235))
+                                    .name("Displayed MS2"),
+                            );
+                        }
+                    }
+                }
                 if c.found && !norm {
                     pu.polygon(
                         Polygon::new(PlotPoints::from(integration::shade(
@@ -136,6 +148,7 @@ impl App {
                 }
             });
             clicked = pr.response.clicked() && !capturing;
+            plot_x_label(ui, "Retention time (min)");
             let rect = plot_outer_rect(ui, pr.response.rect);
             ui.set_style(plot_style);
             let (x0, x1, y0, y1) = {
@@ -504,7 +517,6 @@ impl App {
                     .allow_boxed_zoom(false)
                     .allow_scroll(!alt)
                     .legend(Legend::default())
-                    .x_axis_label("Retention time (min)")
                     .y_axis_label(if norm {
                         "Intensity (% of maximum)"
                     } else {
@@ -517,6 +529,19 @@ impl App {
             }
             let pr = plot.show(ui, |pu| {
                 draw_series!(pu, &series, hover, scan_of, capturing);
+                if self.layout.spectrum && !capturing {
+                    if let Some((file, rt)) =
+                        self.spectrum_marker(hover.as_ref().map(|h| (h.file, h.rt)))
+                    {
+                        if series.iter().any(|s| s.file == file) {
+                            pu.vline(
+                                VLine::new(rt)
+                                    .color(Color32::from_rgb(0, 170, 235))
+                                    .name("Displayed MS2"),
+                            );
+                        }
+                    }
+                }
                 if let Some(h) = rt_hint {
                     pu.vline(VLine::new(h).color(Color32::GRAY).name("expected RT"));
                 }
@@ -524,6 +549,7 @@ impl App {
                 let _ = zoom_pan!(pu, r, zoom_c, false);
             });
             clicked = pr.response.clicked() && !capturing;
+            plot_x_label(ui, "Retention time (min)");
             let rect = plot_outer_rect(ui, pr.response.rect);
             ui.set_style(plot_style);
             let (x0, x1, y0, y1) = {

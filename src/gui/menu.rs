@@ -266,7 +266,7 @@ impl App {
             let arrow = ctx.input_mut(|i| {
                 let pos = i.events.iter().position(|e| matches!(e,
                     egui::Event::Key { key: Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight,
-                        pressed: true, repeat: false, modifiers, .. } if modifiers.is_none()));
+                        pressed: true, modifiers, .. } if modifiers.is_none()));
                 pos.and_then(|p| match i.events.remove(p) {
                     egui::Event::Key { key, .. } => Some(key),
                     _ => None,

@@ -38,6 +38,24 @@ fn spectrum_panel_does_not_follow_hover_by_default() {
 }
 
 #[test]
+fn marker_tracks_displayed_scan_in_aligned_time() {
+    let mut a = app();
+    targets(&mut a);
+    add(&mut a, 0, 0.0, 1.0);
+    a.samples[0].rt_shift = 0.25;
+    a.pin_scan(0, 7.25);
+    let (file, scan, _) = a.spectrum_pick().unwrap();
+    let expected = a.samples[file].data.spectra[scan].rt + 0.25;
+    assert_eq!(a.spectrum_marker(Some((0, 3.25))), Some((file, expected)));
+    a.follow_hover = true;
+    let scan = a.nearest_ms2(0, 3.25).unwrap();
+    assert_eq!(
+        a.spectrum_marker(Some((0, 3.25))),
+        Some((0, a.samples[0].data.spectra[scan].rt + 0.25))
+    );
+}
+
+#[test]
 fn precursor_of_each_ms2_scan_is_available() {
     let mut a = app();
     add(&mut a, 0, 0.0, 1.0);

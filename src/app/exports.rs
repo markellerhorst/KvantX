@@ -46,7 +46,8 @@ impl App {
             self.settings.units
         );
         o += &format!(
-            "# rt_alignment_on_import={} max_shift_min={} reference={}\n",
+            "# blank_subtraction={}\n# rt_alignment_on_import={} max_shift_min={} reference={}\n",
+            self.settings.blank_subtraction.key(),
             self.settings.align_on,
             self.settings.align_max,
             self.samples
@@ -59,7 +60,7 @@ impl App {
                 match self.fits.get(a).copied().flatten() {
                     Some(f) => {
                         o += &format!(
-                            "# CAL {}: area = {:.6e}*conc + {:.6e}; R2={:.5}; n={}; range {}-{}\n",
+                            "# CAL {}: response = {:.6e}*conc + {:.6e}; R2={:.5}; n={}; range {}-{}\n",
                             an.name, f.m, f.b, f.r2, f.n, f.lo, f.hi
                         )
                     }
@@ -67,7 +68,7 @@ impl App {
                 }
             }
         }
-        o += "file,sha256,type,level,rt_shift_min,analyte,start_min,end_min,area_quant_(int*s),manual,ion_ratios,calc_conc,flags\n";
+        o += "file,sha256,type,level,rt_shift_min,analyte,start_min,end_min,area_quant_(int*s),manual,ion_ratios,calc_conc,flags,raw_response,blank_response,corrected_response\n";
         for s in 0..self.samples.len() {
             for a in 0..self.analytes.len() {
                 let sm = &self.samples[s];
@@ -85,8 +86,13 @@ impl App {
                     .conc_of(s, a)
                     .map(|v| format!("{:.4}", v))
                     .unwrap_or("n/a".into());
+                let response = self.response_components(s, a).ok();
+                let response_text = |v: Option<f64>| {
+                    v.map(|x| format!("{x:.8e}"))
+                        .unwrap_or_else(|| "n/a".into())
+                };
                 o += &format!(
-                    "{},{},{},{},{:.4},{},{:.4},{:.4},{:.1},{},{},{},{}\n",
+                    "{},{},{},{},{:.4},{},{:.4},{:.4},{:.1},{},{},{},{},{},{},{}\n",
                     csv::text_field(&sm.data.name),
                     sm.data.sha256,
                     sm.kind.label(),
@@ -103,7 +109,10 @@ impl App {
                     c.manual,
                     ratios.join(" "),
                     conc,
-                    csv::text_field(&self.flags(s, a))
+                    csv::text_field(&self.flags(s, a)),
+                    response_text(self.raw_response_of(s, a).ok()),
+                    response_text(response.map(|r| r.blank)),
+                    response_text(response.map(|r| r.corrected))
                 );
             }
         }

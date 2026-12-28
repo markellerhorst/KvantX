@@ -29,5 +29,15 @@ ratio calculation. No minimum is assumed by default. These checks do not establi
 isotope-dilution validation. Configure assignments under Calibration setup →
 Internal standards. Assignments are stored in the project.
 
+Blank subtraction defaults to off. The optional mean-of-all-blanks rule uses
+files explicitly classified as Blank, with equal weight. Responses are first
+normalized to the configured internal standard, if any. Their blank mean is
+then subtracted from each nonblank response. Blank rows retain their raw
+response. A missing blank or an unusable response in any selected blank prevents
+correction. Negative blank responses are considered unsuitable for this rule.
+Negative corrected responses are retained and flagged. Raw,
+blank and corrected responses are included in result CSV exports. The rule is
+stored in project settings.
+
 ## Peak detector limitations
 The legacy method uses a 5% apex threshold and local rises. The adaptive method uses smoothing, prominence and derivative thresholds. Flat tops can shift the selected apex, unresolved shoulders may merge, and edge peaks may lack sufficient context. Missing scans are bridged during resampling, so long gaps can distort boundaries. Neither method establishes chemical identity. Review boundaries for asymmetric peaks, drift and interference.

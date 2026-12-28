@@ -31,7 +31,7 @@ fn the_defaults_are_what_kvantx_starts_with() {
     assert!(s.tol_ppm && s.tol == 5.0 && s.rt_win == 0.3 && s.weighting == 2);
     assert_eq!(
         (s.mode, s.basis, s.peak_method),
-        (Mode::Curve, Basis::Ms2, PeakMethod::Adaptive)
+        (Mode::Areas, Basis::Ms1, PeakMethod::Adaptive)
     );
     assert_eq!(s.zoom, 1.0);
     assert!(
@@ -50,7 +50,11 @@ fn hand_edited_settings_are_clamped_and_unknown_keys_ignored() {
     assert_eq!(s.rt_win, 0.01);
     assert_eq!(s.zoom, 3.0);
     assert_eq!(s.weighting, 2);
-    assert_eq!(s.mode, Mode::Curve);
+    assert_eq!(
+        s.mode,
+        Mode::Curve,
+        "an unrecognized explicit mode uses the existing fallback"
+    );
     assert_eq!(
         s.peak_method,
         PeakMethod::Adaptive,

@@ -1,7 +1,7 @@
-# The `.kvantx` project format (schema 2)
+# The `.kvantx` project format (schema 3)
 
 A project is one file that stores the analysis state of KvantX and, optionally, copies of the original
-instrument files. KvantX writes schema 2 and reads schema 1 without internal-standard assignments. **Projects of earlier versions (`.quant`) are not
+instrument files. KvantX writes schema 3 and reads schemas 1 and 2. Earlier schemas default to no blank subtraction, and schema 1 defaults to no internal-standard assignments. **Projects of earlier versions (`.quant`) are not
 supported.**
 
 ## Container
@@ -23,7 +23,7 @@ larger than 64 MiB or is not valid UTF-8 JSON, or that has trailing data.
 | Field | Type | Meaning |
 |---|---|---|
 | `format` | text | always `"kvantx-project"` |
-| `schema` | integer | schema version, here `2`. A larger value is refused with an explanation |
+| `schema` | integer | schema version, here `3`. A larger value is refused with an explanation |
 | `saved_by` | object | `application` (`"KvantX"`) and `version` of the program that wrote the file |
 | `saved_utc` | text | time of saving, ISO 8601, UTC |
 | `user` | text | user name at the time of saving |

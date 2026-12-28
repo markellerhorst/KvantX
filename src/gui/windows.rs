@@ -230,6 +230,19 @@ impl App {
                 changed |= ui.add(dv(&mut self.settings.ratio_tol).range(1.0..=100.0)).changed();
                 ui.end_row();
             });
+            let mut blank_mode = self.settings.blank_subtraction;
+            ui.horizontal(|ui| {
+                ui.label("Blank subtraction");
+                ui.selectable_value(&mut blank_mode, crate::domain::settings::BlankSubtraction::None, "None");
+                ui.selectable_value(&mut blank_mode, crate::domain::settings::BlankSubtraction::MeanOfAllBlanks, "Mean of all blanks");
+            });
+            ui.weak("Uses files classified as Blank. Subtracts their mean response after internal-standard normalization.");
+            if blank_mode != self.settings.blank_subtraction {
+                self.push_undo("blank subtraction");
+                self.settings.blank_subtraction = blank_mode;
+                for a in 0..self.analytes.len() { self.refit(a); }
+                self.audit.log("BLANK_SUBTRACTION", blank_mode.key());
+            }
             ui.separator();
             ui.strong("Retention-time alignment");
             ui.horizontal(|ui| {

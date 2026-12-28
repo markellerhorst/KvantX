@@ -1,6 +1,6 @@
 //! Results table, calibration, results matrix and calibration setup.
 use crate::gui::widgets::{
-    dv_conc, enlarge_plot_fonts, export_req_cal, plot_outer_rect, safe_name,
+    dv_conc, enlarge_plot_fonts, export_req_cal, plot_outer_rect, plot_x_label, safe_name,
 };
 
 use crate::app::state::{App, ExportKind, WEIGHTS};
@@ -98,7 +98,7 @@ impl App {
         let top_rect = egui::Rect::from_min_size(origin, egui::vec2(full_w, table_h));
         let bottom_rect = egui::Rect::from_min_size(
             egui::pos2(origin.x, origin.y + table_h + 6.0),
-            egui::vec2(full_w, plot_h + 6.0),
+            egui::vec2(full_w, plot_h + 50.0),
         );
         let full_rect = top_rect.union(bottom_rect);
         // the replicate table above, the calibration curve below
@@ -171,7 +171,11 @@ impl App {
                                     ui.label(format!("   {}", sm.data.name));
                                     ui.label(fmt::sci(c.conc));
                                     let response = self.response_of(si, a).ok();
-                                    ui.label(response.map(fmt::sci).unwrap_or_else(|| "-".into()));
+                                    let response_label = ui.label(response.map(fmt::sci).unwrap_or_else(|| "-".into()));
+                                    if let Ok(parts) = self.response_components(si, a) {
+                                        response_label.on_hover_text(format!("Raw response: {}\nBlank contribution: {}\nCorrected response: {}",
+                                            fmt::sci(parts.raw), fmt::sci(parts.blank), fmt::sci(parts.corrected)));
+                                    }
                                     ui.label(match fit.and_then(|f| f.estimate(response?)) {
                                         Some(x) => fmt::sci(100.0 * x / c.conc),
                                         None => "-".into(),
@@ -225,12 +229,7 @@ impl App {
             };
             let (inc_c, exc_c) = (inc_pts.clone(), exc_pts.clone());
             let plot_style = enlarge_plot_fonts(&mut cols[1]);
-            let mut plot = sciplot!(
-                Plot::new("cal")
-                    .height(plot_h)
-                    .x_axis_label(format!("Concentration ({})", units))
-                    .y_axis_label("Response")
-            );
+            let mut plot = sciplot!(Plot::new("cal").height(plot_h).y_axis_label("Response"));
             if reset_cal_now {
                 plot = plot.reset();
             }
@@ -246,6 +245,7 @@ impl App {
                     pu.line(Line::new(PlotPoints::from(lp.clone())).name("fit"));
                 }
             });
+            plot_x_label(&mut cols[1], &format!("Concentration ({units})"));
             let rect = plot_outer_rect(&cols[1], pr.response.rect);
             cols[1].set_style(plot_style);
             let (x0, x1, y0, y1) = {
@@ -340,13 +340,74 @@ impl App {
                         Some([c.conc, f.residual(c.conc, self.response_of(i, a).ok()?)?])
                     })
                     .collect();
-                Plot::new("cal_residuals")
-                    .height(160.0)
-                    .x_axis_label("Concentration")
-                    .y_axis_label("Response residual")
-                    .show(ui, |plot| {
-                        plot.points(Points::new(points).name("residuals").radius(4.0_f32));
-                    });
+                let plot_style = enlarge_plot_fonts(ui);
+                let reset_id = egui::Id::new("reset_cal_residuals");
+                let reset = ui
+                    .ctx()
+                    .data_mut(|d| d.remove_temp::<bool>(reset_id).unwrap_or(false));
+                let mut plot = sciplot!(
+                    Plot::new("cal_residuals")
+                        .height(plot_h)
+                        .y_axis_label("Response residual")
+                );
+                if reset {
+                    plot = plot.reset();
+                }
+                let pr = plot.show(ui, |plot| {
+                    plot.points(
+                        Points::new(points.clone())
+                            .name("residuals")
+                            .radius(4.0_f32),
+                    );
+                });
+                plot_x_label(ui, &format!("Concentration ({})", self.settings.units));
+                let rect = plot_outer_rect(ui, pr.response.rect);
+                ui.set_style(plot_style);
+                let mut ex = None;
+                let names: Vec<String> = vec![];
+                export_menu!(pr.response, "calibration residuals", ex, &names);
+                if let Some(k) = ex {
+                    match k {
+                        ExportKind::Reset => {
+                            ui.ctx().data_mut(|d| d.insert_temp(reset_id, true));
+                            ui.ctx().request_repaint();
+                        }
+                        ExportKind::Csv(_) => {}
+                        _ => {
+                            let b = pr.transform.bounds();
+                            export_req_cal(
+                                &mut cal_req,
+                                k,
+                                SvgPlot {
+                                    title: format!(
+                                        "Calibration residuals · {}",
+                                        self.analytes[a].name
+                                    ),
+                                    x_label: format!("Concentration ({})", self.settings.units),
+                                    y_label: "Response residual".into(),
+                                    series: vec![SvgSeries {
+                                        name: "residuals".into(),
+                                        rgb: (31, 119, 180),
+                                        width: 1.0,
+                                        points,
+                                        marker: true,
+                                    }],
+                                    vlines: vec![],
+                                    labels: vec![],
+                                    notes: vec![],
+                                    bounds: [b.min()[0], b.max()[0], b.min()[1], b.max()[1]],
+                                    x_fmt: fmt::sci3,
+                                    y_fmt: fmt::sci3,
+                                },
+                                rect,
+                                format!(
+                                    "Calibration_residuals_{}",
+                                    safe_name(&self.analytes[a].name)
+                                ),
+                            );
+                        }
+                    }
+                }
             });
         }
         if cal_reset {

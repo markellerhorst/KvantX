@@ -18,6 +18,16 @@ pub enum ResponseError {
     MissingInternalStandard,
     PoorInternalStandard,
     NonFiniteResponse,
+    MissingBlank,
+    InvalidBlank,
+}
+
+/// Raw response and the explicitly applied blank contribution.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CorrectedResponse {
+    pub raw: f64,
+    pub blank: f64,
+    pub corrected: f64,
 }
 
 /// Calculate an area response, optionally normalized to an internal standard.

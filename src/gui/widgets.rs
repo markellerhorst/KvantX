@@ -131,3 +131,13 @@ pub(crate) fn enlarge_plot_fonts(ui: &mut egui::Ui) -> std::sync::Arc<egui::Styl
     }
     old
 }
+
+/// Draw the x-axis title below the plot ticks with half a scaled body-font
+/// height of additional space. Call while the plot's enlarged style is active.
+pub(crate) fn plot_x_label(ui: &mut egui::Ui, label: &str) {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    ui.add_space(font.size * 0.5);
+    ui.vertical_centered(|ui| {
+        ui.label(egui::RichText::new(label).font(font));
+    });
+}

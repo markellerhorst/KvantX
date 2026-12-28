@@ -27,6 +27,7 @@ fn settings() -> AnalysisSettings {
     AnalysisSettings {
         tol: 10.0,
         tol_ppm: true,
+        basis: Basis::Ms2,
         ..AnalysisSettings::default()
     }
 }

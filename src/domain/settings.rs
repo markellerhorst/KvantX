@@ -5,9 +5,28 @@
 
 use super::types::{Basis, Mode, PeakMethod};
 
+/// Blank correction is applied to the response after internal-standard normalization.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BlankSubtraction {
+    #[default]
+    None,
+    MeanOfAllBlanks,
+}
+
+impl BlankSubtraction {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::MeanOfAllBlanks => "mean_all_blanks",
+        }
+    }
+}
+
 /// Analysis parameters. The defaults are what KvantX starts with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnalysisSettings {
+    /// Explicit blank response aggregation rule.
+    pub blank_subtraction: BlankSubtraction,
     /// Whether the m/z tolerance is in ppm (otherwise in Da).
     pub tol_ppm: bool,
     /// Half-width of the m/z window of an extracted-ion chromatogram.
@@ -43,6 +62,7 @@ pub struct AnalysisSettings {
 impl Default for AnalysisSettings {
     fn default() -> Self {
         Self {
+            blank_subtraction: BlankSubtraction::None,
             tol_ppm: true,
             tol: 5.0,
             rt_win: 0.3,
@@ -50,9 +70,9 @@ impl Default for AnalysisSettings {
             baseline: true,
             ratio_tol: 30.0,
             units: "ng/mL".into(),
-            mode: Mode::Curve,
+            mode: Mode::Areas,
             peak_method: PeakMethod::Adaptive,
-            basis: Basis::Ms2,
+            basis: Basis::Ms1,
             precursor_constraint: true,
             precursor_tol_da: 0.5,
             zoom: 1.0,
@@ -68,6 +88,7 @@ impl AnalysisSettings {
     pub fn to_pairs(&self) -> Vec<(String, String)> {
         let kv = |k: &str, v: String| (k.to_string(), v);
         vec![
+            kv("blank_subtraction", self.blank_subtraction.key().into()),
             kv("tol_ppm", self.tol_ppm.to_string()),
             kv("tol", self.tol.to_string()),
             kv("rt_win", self.rt_win.to_string()),
@@ -110,6 +131,14 @@ impl AnalysisSettings {
     pub fn apply_pairs(&mut self, pairs: &[(String, String)]) {
         for (k, v) in pairs {
             match k.as_str() {
+                "blank_subtraction" => {
+                    if v == "none" {
+                        self.blank_subtraction = BlankSubtraction::None;
+                    }
+                    if v == "mean_all_blanks" {
+                        self.blank_subtraction = BlankSubtraction::MeanOfAllBlanks;
+                    }
+                }
                 "tol_ppm" => {
                     if let Ok(x) = v.parse() {
                         self.tol_ppm = x;

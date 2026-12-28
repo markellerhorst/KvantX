@@ -3,7 +3,7 @@
 //! Every test file is its own crate and uses a different subset of these functions.
 #![allow(dead_code)]
 
-use kvantx::app::{App, LoadInfo, PeakMethod};
+use kvantx::app::{App, Basis, LoadInfo, Mode, PeakMethod};
 use kvantx::domain::types::{ImportInfo, ImportRoute};
 use kvantx::formats::mzml;
 use kvantx::formats::project::{RawSource, SampleRec};
@@ -46,9 +46,11 @@ pub fn app() -> App {
     let _ = std::fs::remove_file(&trail);
     let mut app = App::new_with_audit(&trail.to_string_lossy());
     app.trfp_path.clear();
-    // the tests were written for the original method and tolerance; settings tests change them
+    // Existing analytical fixtures use the original curve and MS2 settings.
     app.settings.tol = 10.0;
     app.settings.peak_method = PeakMethod::Legacy;
+    app.settings.mode = Mode::Curve;
+    app.settings.basis = Basis::Ms2;
     app
 }
 
