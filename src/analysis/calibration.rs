@@ -11,6 +11,46 @@ pub struct Fit {
     pub hi: f64,
 }
 
+/// Why an area ratio cannot be used for quantification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResponseError {
+    MissingAnalyte,
+    MissingInternalStandard,
+    PoorInternalStandard,
+    NonFiniteResponse,
+}
+
+/// Calculate an area response, optionally normalized to an internal standard.
+/// A configured standard must have a positive area above the optional minimum.
+pub fn response(
+    analyte: Option<f64>,
+    standard: Option<Option<f64>>,
+    minimum: Option<f64>,
+) -> Result<f64, ResponseError> {
+    let a = analyte.ok_or(ResponseError::MissingAnalyte)?;
+    if !a.is_finite() {
+        return Err(ResponseError::NonFiniteResponse);
+    }
+    let value = match standard {
+        None => a,
+        Some(area) => {
+            let s = area.ok_or(ResponseError::MissingInternalStandard)?;
+            if !s.is_finite()
+                || s <= 0.0
+                || minimum.is_some_and(|m| !m.is_finite() || m <= 0.0 || s < m)
+            {
+                return Err(ResponseError::PoorInternalStandard);
+            }
+            a / s
+        }
+    };
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(ResponseError::NonFiniteResponse)
+    }
+}
+
 impl Fit {
     /// Back-calculate without extrapolating beyond the fitted concentration range.
     pub fn concentration(&self, response: f64) -> Option<f64> {

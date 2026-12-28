@@ -76,7 +76,7 @@ MzData + Analyte ─▶ analysis::xic ─▶ analysis::peaks (PeakFinder) ─▶
 | `src/formats/input.rs` | Identifies Thermo RAW and mzML by their content (signature), reports evidence; folders and archives are recognised as unsupported. |
 | `src/formats/reader.rs` | The `FormatReader` interface with capabilities, the mzML reader and the conversion-backed Thermo RAW reader; see `docs/IMPORT_AND_READERS.md`. |
 | `src/formats/rawconv.rs` | Finds and runs ThermoRawFileParser, confined to the temporary folder. |
-| `src/formats/project.rs` | The `.kvantx` project: versioned JSON manifest (schema 1, validated field by field) in a container with optional embedded raw files; see `docs/PROJECT_FORMAT.md`. |
+| `src/formats/project.rs` | The `.kvantx` project: versioned JSON manifest (schema 2, validated field by field) in a container with optional embedded raw files; see `docs/PROJECT_FORMAT.md`. |
 | `src/formats/targets.rs` | Parser of the target table. |
 | `src/formats/csv.rs` | CSV fields with protection against spreadsheet formulas. |
 | `src/formats/svg.rs` | SVG figures. |

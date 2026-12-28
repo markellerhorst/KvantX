@@ -56,6 +56,8 @@ fn target() -> Analyte {
         rt: Some(3.0),
         ions: vec![FRAGMENT],
         precursor: Some(300.0),
+        internal_standard: None,
+        internal_standard_min_area: None,
     }
 }
 
@@ -153,6 +155,8 @@ fn a_target_without_a_precursor_is_reported_as_not_precursor_specific() {
     let run = interfered_run(0);
     let no_precursor = Analyte {
         precursor: None,
+        internal_standard: None,
+        internal_standard_min_area: None,
         ..target()
     };
     let r = AnalysisEngine::analyze_target(&run, &no_precursor, &settings(), 0.0, None).unwrap();

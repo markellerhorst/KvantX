@@ -47,6 +47,73 @@ pub(crate) fn align_trace(d: &MzData) -> &[[f64; 2]] {
 }
 
 impl App {
+    /// Refit a changed peak and any targets that use its area as a standard.
+    fn refit_related(&mut self, changed: usize) {
+        self.refit(changed);
+        for a in 0..self.analytes.len() {
+            if self.analytes[a].internal_standard == Some(changed) {
+                self.refit(a);
+            }
+        }
+    }
+
+    /// Response used for calibration and quantification, with explicit missing-standard errors.
+    pub fn response_of(
+        &self,
+        file: usize,
+        target: usize,
+    ) -> Result<f64, calibration::ResponseError> {
+        let area = |a: usize| {
+            self.samples
+                .get(file)?
+                .cells
+                .get(a)
+                .filter(|c| c.found)?
+                .areas
+                .first()
+                .copied()
+        };
+        let analyte = self.analytes.get(target);
+        let standard = analyte.and_then(|a| a.internal_standard).map(area);
+        calibration::response(
+            area(target),
+            standard,
+            analyte.and_then(|a| a.internal_standard_min_area),
+        )
+    }
+
+    /// Configure an internal standard for one target.
+    pub fn set_internal_standard(
+        &mut self,
+        target: usize,
+        standard: Option<usize>,
+        minimum: Option<f64>,
+    ) {
+        if target >= self.analytes.len()
+            || standard.is_some_and(|s| s >= self.analytes.len() || s == target)
+            || minimum.is_some_and(|m| !m.is_finite() || m <= 0.0)
+        {
+            return;
+        }
+        let minimum = if standard.is_some() { minimum } else { None };
+        if self.analytes[target].internal_standard == standard
+            && self.analytes[target].internal_standard_min_area == minimum
+        {
+            return;
+        }
+        self.push_undo("internal standard");
+        self.analytes[target].internal_standard = standard;
+        self.analytes[target].internal_standard_min_area = minimum;
+        self.refit(target);
+        self.audit.log(
+            "INTERNAL_STANDARD_SET",
+            &format!(
+                "target={} standard={standard:?} minimum={minimum:?}",
+                self.analytes[target].name
+            ),
+        );
+    }
+
     /// Edit a calibration table cell. Selected rows share the value for this
     /// target; an unselected row is edited on its own.
     pub fn edit_table_concentration(
@@ -195,7 +262,7 @@ impl App {
         if self.fits.len() < na {
             self.fits.resize(na, None);
         }
-        self.refit(a);
+        self.refit_related(a);
     }
 
     /// Recomputes every file and refits all calibrations.
@@ -220,14 +287,15 @@ impl App {
         let pts: Vec<(f64, f64)> = self
             .samples
             .iter()
-            .filter(|s| {
+            .enumerate()
+            .filter(|(_, s)| {
                 s.kind == Kind::Standard
                     && s.cells.len() > a
                     && s.cells[a].conc > 0.0
                     && s.cells[a].found
                     && s.cells[a].include
             })
-            .map(|s| (s.cells[a].conc, s.cells[a].areas[0]))
+            .filter_map(|(i, s)| self.response_of(i, a).ok().map(|r| (s.cells[a].conc, r)))
             .collect();
         self.fits[a] = calibration::fit(&pts, self.settings.weighting);
     }
@@ -246,7 +314,7 @@ impl App {
         c.found = true;
         c.manual = true;
         calc_areas(&sm.xics[a], c, baseline);
-        self.refit(a);
+        self.refit_related(a);
     }
 
     /// Ends a boundary edit and writes the change, with old and new values, to the audit trail.
@@ -390,7 +458,7 @@ impl App {
         if !c.found || f.m == 0.0 {
             return None;
         }
-        f.concentration(*c.areas.first()?)
+        f.concentration(self.response_of(s, a).ok()?)
     }
 
     /// Mean ratio of qualifier ion `ion` to the quantifier ion over the included standards of target `a`.
@@ -426,6 +494,16 @@ impl App {
         if !c.found || c.areas[0] <= 0.0 {
             return "ND".into();
         }
+        let response = match self.response_of(s, a) {
+            Ok(r) => r,
+            Err(calibration::ResponseError::MissingInternalStandard) => {
+                return "MISSING INTERNAL STANDARD".into();
+            }
+            Err(calibration::ResponseError::PoorInternalStandard) => {
+                return "POOR INTERNAL STANDARD".into();
+            }
+            Err(_) => return "INVALID RESPONSE".into(),
+        };
         if c.manual {
             f.push("manual".into());
         }
@@ -433,7 +511,7 @@ impl App {
             f.push("PEAK IN BLANK".into());
         }
         if let Some(fit) = self.fits.get(a).copied().flatten() {
-            let Some(cc) = fit.estimate(c.areas[0]) else {
+            let Some(cc) = fit.estimate(response) else {
                 return f.join("; ");
             };
             if sm.kind != Kind::Standard && (cc < fit.lo || cc > fit.hi) {
@@ -638,6 +716,8 @@ impl App {
             None
         };
         self.analytes.push(Analyte {
+            internal_standard: None,
+            internal_standard_min_area: None,
             name: format!("m/z {}", fmt::mz4(mz)),
             rt: None,
             ions: vec![mz],

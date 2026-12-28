@@ -9,4 +9,8 @@ pub struct Analyte {
     pub ions: Vec<f64>,
     /// optional MS1 precursor m/z, used when quantifying on the MS1 signal.
     pub precursor: Option<f64>,
+    /// Index of the target used as this analyte's internal standard, if configured.
+    pub internal_standard: Option<usize>,
+    /// Optional minimum acceptable internal-standard area in intensity·seconds.
+    pub internal_standard_min_area: Option<f64>,
 }

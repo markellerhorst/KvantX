@@ -41,6 +41,8 @@ pub(crate) fn parse_row(r: &[String; 4]) -> Option<Analyte> {
         rt,
         ions,
         precursor,
+        internal_standard: None,
+        internal_standard_min_area: None,
     })
 }
 
@@ -74,7 +76,9 @@ impl App {
         if i >= self.rows.len() || i >= self.analytes.len() {
             return;
         }
-        if let Some(an) = parse_row(&self.rows[i]) {
+        if let Some(mut an) = parse_row(&self.rows[i]) {
+            an.internal_standard = self.analytes[i].internal_standard;
+            an.internal_standard_min_area = self.analytes[i].internal_standard_min_area;
             if an != self.analytes[i] {
                 self.push_undo("edit target");
                 self.audit.log(
@@ -103,6 +107,8 @@ impl App {
             rt: None,
             ions: vec![100.0],
             precursor: None,
+            internal_standard: None,
+            internal_standard_min_area: None,
         });
         self.fits.push(None);
         self.recompute_analyte(n);
@@ -115,8 +121,18 @@ impl App {
         if i >= self.analytes.len() {
             return;
         }
+        if self.analytes.iter().any(|a| a.internal_standard == Some(i)) {
+            self.status =
+                "Remove internal-standard assignments before deleting this target.".into();
+            return;
+        }
         self.push_undo("delete target");
         let name = self.analytes.remove(i).name;
+        for target in &mut self.analytes {
+            target.internal_standard = target
+                .internal_standard
+                .map(|n| if n > i { n - 1 } else { n });
+        }
         for sm in self.samples.iter_mut() {
             if i < sm.xics.len() {
                 sm.xics.remove(i);

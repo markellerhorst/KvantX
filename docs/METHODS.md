@@ -21,5 +21,13 @@ Trapezoid rule on retention times in minutes, boundaries interpolated linearly, 
 ## Calibration
 Linear fits use centered coordinates and weights of 1, 1/x or 1/x². Inverse weighting requires positive concentrations. The application excludes blank samples from the fit. Residuals are observed minus predicted response. R² alone does not establish calibration quality. Reported concentrations are restricted to the fitted range, with out-of-range estimates used for flags only. Replicate sample SD uses n−1 and CV is undefined at zero mean. These calculations require independent laboratory validation.
 
+An optional internal standard uses the quantifier area of another target in the
+same file. The calibration response is analyte area divided by internal-standard
+area. Both peaks are integrated by the existing target workflow. A missing peak,
+nonpositive standard area or standard area below the configured minimum prevents
+ratio calculation. No minimum is assumed by default. These checks do not establish
+isotope-dilution validation. Configure assignments under Calibration setup →
+Internal standards. Assignments are stored in the project.
+
 ## Peak detector limitations
 The legacy method uses a 5% apex threshold and local rises. The adaptive method uses smoothing, prominence and derivative thresholds. Flat tops can shift the selected apex, unresolved shoulders may merge, and edge peaks may lack sufficient context. Missing scans are bridged during resampling, so long gaps can distort boundaries. Neither method establishes chemical identity. Review boundaries for asymmetric peaks, drift and interference.

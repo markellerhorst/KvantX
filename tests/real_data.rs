@@ -12,8 +12,10 @@
 //! message; it never passes silently. The tests check structure and behavior. No analytical result is
 //! asserted, because none has been established independently yet.
 
+use kvantx::analysis::engine::AnalysisEngine;
 use kvantx::analysis::{alignment, integration, peaks, xic};
 use kvantx::domain::MzData;
+use kvantx::domain::settings::AnalysisSettings;
 use kvantx::formats::input::{self, InputFormat};
 use kvantx::formats::mzml;
 use kvantx::formats::rawconv;
@@ -25,9 +27,16 @@ const IGNORE: &str = "needs private instrument data (docs/testdata/README.md)";
 
 /// Folder with the private test data.
 fn data_dir() -> PathBuf {
-    match std::env::var_os("KVANTX_TEST_DATA_DIR") {
+    let path = match std::env::var_os("KVANTX_TEST_DATA_DIR") {
         Some(dir) => PathBuf::from(dir),
         None => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testData"),
+    };
+    if path.is_absolute() {
+        path
+    } else {
+        std::env::current_dir()
+            .expect("working directory")
+            .join(path)
     }
 }
 
@@ -273,6 +282,10 @@ fn thermo_target_table_applied_to_the_real_run_never_panics() {
     let list = targets::parse_table(&std::fs::read_to_string(&table).unwrap())
         .unwrap_or_else(|e| panic!("{}: {}", table.display(), e));
     for a in &list {
+        let result =
+            AnalysisEngine::analyze_target(&l.data, a, &AnalysisSettings::default(), 0.0, None)
+                .unwrap_or_else(|e| panic!("{} / {}: {e}", l.path.display(), a.name));
+        assert!(result.areas.iter().all(|v| v.is_finite()));
         for &mz in &a.ions {
             let x = xic::extract(&l.data.spectra, mz, mz * 10e-6);
             if let Some((s, e)) = peaks::auto_peak(&x, a.rt, 0.3) {
@@ -291,6 +304,37 @@ fn mzml_files_import_with_consistent_structure() {
         let data = mzml::parse_bytes(&name, &bytes)
             .unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
         assert_structure(&data, &name);
+    }
+}
+
+#[test]
+#[ignore = "needs private instrument data and target tables (docs/testdata/README.md)"]
+fn mzml_target_tables_run_through_the_analysis_engine() {
+    let tables: Vec<_> = require_files("targets", "csv")
+        .iter()
+        .map(|p| {
+            targets::parse_table(&std::fs::read_to_string(p).expect("read target table"))
+                .unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+        })
+        .collect();
+    for path in require_files("mzml", "mzml") {
+        let name = path.file_name().unwrap().to_string_lossy();
+        let run = mzml::parse_bytes(&name, &std::fs::read(&path).expect("read mzML"))
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for targets in &tables {
+            for target in targets {
+                let result = AnalysisEngine::analyze_target(
+                    &run,
+                    target,
+                    &AnalysisSettings::default(),
+                    0.0,
+                    None,
+                )
+                .unwrap_or_else(|e| panic!("{} / {}: {e}", name, target.name));
+                assert!(result.areas.iter().all(|v| v.is_finite()));
+                assert_eq!(result.traces.len(), target.ions.len());
+            }
+        }
     }
 }
 

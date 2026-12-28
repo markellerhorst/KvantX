@@ -1,4 +1,4 @@
-//! The `.kvantx` project file (schema 1, described in `docs/PROJECT_FORMAT.md`).
+//! The `.kvantx` project file (schema 2, described in `docs/PROJECT_FORMAT.md`).
 //!
 //! A project is one container file: `[8 bytes magic][u64 length of the manifest][manifest][for every
 //! embedded sample: u64 length + the original bytes]`. The manifest is UTF-8 JSON with an explicit
@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 pub const FORMAT_NAME: &str = "kvantx-project";
 
 /// Schema version this program writes and reads.
-pub const SCHEMA_VERSION: u64 = 1;
+pub const SCHEMA_VERSION: u64 = 2;
 
 /// Largest manifest that is read (64 MiB); real projects need a few kilobytes.
 const MAX_TEXT_BYTES: u64 = 64 << 20;
@@ -209,6 +209,14 @@ impl ProjectFile {
                     Value::Array(a.ions.iter().map(|&m| n(m)).collect()),
                 ),
                 ("precursor_mz", json::optional_number(a.precursor)),
+                (
+                    "internal_standard_target",
+                    json::optional_number(a.internal_standard.map(|i| i as f64)),
+                ),
+                (
+                    "internal_standard_min_area",
+                    json::optional_number(a.internal_standard_min_area),
+                ),
             ])
         });
         let samples = self.samples.iter().map(|s| {
@@ -353,6 +361,23 @@ impl ProjectFile {
                 return Err(format!("{ctx}: the retention time is negative"));
             }
             let precursor = optional_number(t, "precursor_mz", &ctx)?;
+            let internal_standard = match t.get("internal_standard_target") {
+                None | Some(Value::Null) => None,
+                Some(Value::Number(n))
+                    if n.is_finite()
+                        && *n >= 0.0
+                        && n.fract() == 0.0
+                        && *n < MAX_ENTRIES as f64 =>
+                {
+                    Some(*n as usize)
+                }
+                _ => return Err(format!("{ctx}: invalid internal standard target index")),
+            };
+            let internal_standard_min_area = match t.get("internal_standard_min_area") {
+                None | Some(Value::Null) => None,
+                Some(Value::Number(n)) if n.is_finite() && *n > 0.0 => Some(*n),
+                _ => return Err(format!("{ctx}: invalid internal standard minimum area")),
+            };
             if precursor.is_some_and(|m| m <= 0.0) {
                 return Err(format!("{ctx}: the precursor m/z must be positive"));
             }
@@ -372,7 +397,20 @@ impl ProjectFile {
                 rt,
                 ions,
                 precursor,
+                internal_standard,
+                internal_standard_min_area,
             });
+        }
+        for (i, target) in pf.analytes.iter().enumerate() {
+            if target
+                .internal_standard
+                .is_some_and(|n| n >= pf.analytes.len() || n == i)
+            {
+                return Err(format!(
+                    "target {}: internal standard must refer to another existing target",
+                    i + 1
+                ));
+            }
         }
         for (i, s) in list(&root, "samples", "manifest", MAX_ENTRIES)?
             .iter()

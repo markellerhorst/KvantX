@@ -65,7 +65,7 @@ impl App {
         let a = self.sel_a;
         let fit = self.fits.get(a).copied().flatten();
         match fit {
-            Some(f) => ui.label(format!("{}: area = {}·conc + {}   R² = {}   n = {}   weighting {}{}", self.analytes[a].name, fmt::sci(f.m), fmt::sci(f.b), fmt::sci(f.r2),
+            Some(f) => ui.label(format!("{}: response = {}·conc + {}   R² = {}   n = {}   weighting {}{}", self.analytes[a].name, fmt::sci(f.m), fmt::sci(f.b), fmt::sci(f.r2),
                 fmt::sci(f.n as f64), WEIGHTS[self.settings.weighting as usize], if f.n < 5 { "   ⚠ fewer than 5 points" } else { "" })),
             None => ui.label("No calibration for this target: assign standard concentrations in the 'Calibration setup' tab (≥2 levels)."),
         };
@@ -121,7 +121,7 @@ impl App {
                     .max_height(table_h)
                     .show(ui, |ui| {
                         egui::Grid::new("caltab").striped(true).show(ui, |ui| {
-                            for h in ["Level / file", "Conc", "Area", "Accuracy %", "Use"] {
+                            for h in ["Level / file", "Conc", "Response", "Accuracy %", "Use"] {
                                 ui.strong(h);
                             }
                             ui.end_row();
@@ -142,7 +142,7 @@ impl App {
                                         let c = &self.samples[i].cells[a];
                                         c.found && c.include
                                     })
-                                    .map(|&i| self.samples[i].cells[a].areas[0])
+                                    .filter_map(|&i| self.response_of(i, a).ok())
                                     .collect();
                                 let stats =
                                     crate::analysis::calibration::replicate_statistics(&used);
@@ -170,12 +170,11 @@ impl App {
                                     let c = &sm.cells[a];
                                     ui.label(format!("   {}", sm.data.name));
                                     ui.label(fmt::sci(c.conc));
-                                    ui.label(fmt::sci(c.areas[0]));
-                                    ui.label(match fit {
-                                        Some(f) if f.m != 0.0 => {
-                                            fmt::sci(100.0 * ((c.areas[0] - f.b) / f.m) / c.conc)
-                                        }
-                                        _ => "-".into(),
+                                    let response = self.response_of(si, a).ok();
+                                    ui.label(response.map(fmt::sci).unwrap_or_else(|| "-".into()));
+                                    ui.label(match fit.and_then(|f| f.estimate(response?)) {
+                                        Some(x) => fmt::sci(100.0 * x / c.conc),
+                                        None => "-".into(),
                                     });
                                     let mut inc = c.include;
                                     if ui.checkbox(&mut inc, "").changed() {
@@ -194,7 +193,10 @@ impl App {
                 if !c.found {
                     continue;
                 }
-                let p = [c.conc, c.areas[0]];
+                let Ok(response) = self.response_of(si, a) else {
+                    continue;
+                };
+                let p = [c.conc, response];
                 if c.include {
                     inc_pts.push(p)
                 } else {
@@ -208,7 +210,7 @@ impl App {
             let notes: Vec<String> = match fit {
                 Some(f) => vec![
                     format!(
-                        "area = {}·conc + {}",
+                        "response = {}·conc + {}",
                         fmt::sci_prec(f.m, 4),
                         fmt::sci_prec(f.b, 4)
                     ),
@@ -227,7 +229,7 @@ impl App {
                 Plot::new("cal")
                     .height(plot_h)
                     .x_axis_label(format!("Concentration ({})", units))
-                    .y_axis_label("Area (intensity·s)")
+                    .y_axis_label("Response")
             );
             if reset_cal_now {
                 plot = plot.reset();
@@ -308,7 +310,7 @@ impl App {
                             SvgPlot {
                                 title: format!("Calibration curve · {}", self.analytes[a].name),
                                 x_label: format!("Concentration ({})", units),
-                                y_label: "Area (intensity·s)".into(),
+                                y_label: "Response".into(),
                                 series: ss,
                                 vlines: vec![],
                                 labels: vec![],
@@ -335,7 +337,7 @@ impl App {
                         if !c.found || !c.include {
                             return None;
                         }
-                        Some([c.conc, f.residual(c.conc, *c.areas.first()?)?])
+                        Some([c.conc, f.residual(c.conc, self.response_of(i, a).ok()?)?])
                     })
                     .collect();
                 Plot::new("cal_residuals")
@@ -536,6 +538,39 @@ impl App {
         if let Some((s, k)) = kind_change {
             self.set_type(s, k);
         }
+        ui.collapsing("Internal standards", |ui| {
+            self.sel_a = self.sel_a.min(self.analytes.len() - 1);
+            let a = self.sel_a;
+            egui::ComboBox::new("is_analyte", "Analyte")
+                .selected_text(&self.analytes[a].name)
+                .show_ui(ui, |ui| {
+                    for (i, target) in self.analytes.iter().enumerate() {
+                        ui.selectable_value(&mut self.sel_a, i, &target.name);
+                    }
+                });
+            let a = self.sel_a;
+            let mut standard = self.analytes[a].internal_standard;
+            let label = standard
+                .and_then(|i| self.analytes.get(i))
+                .map_or("None", |t| t.name.as_str())
+                .to_string();
+            egui::ComboBox::new("is_target", "Internal standard")
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut standard, None, "None");
+                    for (i, target) in self.analytes.iter().enumerate().filter(|(i, _)| *i != a) {
+                        ui.selectable_value(&mut standard, Some(i), &target.name);
+                    }
+                });
+            let mut minimum = self.analytes[a].internal_standard_min_area.unwrap_or(0.0);
+            if standard.is_some() {
+                ui.horizontal(|ui| {
+                    ui.label("Minimum IS area (0 = positive only)");
+                    ui.add(dv_conc(&mut minimum).range(0.0..=1e30));
+                });
+            }
+            self.set_internal_standard(a, standard, (minimum > 0.0).then_some(minimum));
+        });
     }
 
     /// The calibration pane: target and concentration unit on top, then the curve and its table.

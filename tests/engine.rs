@@ -18,6 +18,8 @@ fn target() -> Analyte {
         rt: Some(5.0),
         ions: vec![150.0, 250.0],
         precursor: None,
+        internal_standard: None,
+        internal_standard_min_area: None,
     }
 }
 
@@ -89,6 +91,8 @@ fn targets_are_analysed_independently() {
         rt: None,
         ions: vec![999.9],
         precursor: None,
+        internal_standard: None,
+        internal_standard_min_area: None,
     };
     let targets = [target(), absent];
     let s = settings();

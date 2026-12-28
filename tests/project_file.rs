@@ -1,4 +1,4 @@
-//! The manifest of a project: schema 1, round trip and validation.
+//! The manifest of a project: round trip and validation.
 
 use kvantx::domain::Analyte;
 use kvantx::domain::types::{ImportInfo, ImportRoute};
@@ -25,12 +25,16 @@ fn sample_project() -> ProjectFile {
                 rt: Some(5.5),
                 ions: vec![150.0, 250.5],
                 precursor: Some(300.1),
+                internal_standard: None,
+                internal_standard_min_area: None,
             },
             Analyte {
                 name: "B".into(),
                 rt: None,
                 ions: vec![100.25],
                 precursor: None,
+                internal_standard: None,
+                internal_standard_min_area: None,
             },
         ],
         samples: vec![SampleRec {
@@ -127,9 +131,10 @@ fn the_manifest_names_its_format_and_schema() {
 
 #[test]
 fn a_newer_schema_is_refused_and_explained() {
-    let err = ProjectFile::from_json(&mutated(&["schema"], num(2.0))).unwrap_err();
+    let err = ProjectFile::from_json(&mutated(&["schema"], num((SCHEMA_VERSION + 1) as f64)))
+        .unwrap_err();
     assert!(
-        err.contains("newer KvantX") && err.contains("schema 2"),
+        err.contains("newer KvantX") && err.contains(&format!("schema {}", SCHEMA_VERSION + 1)),
         "{err}"
     );
 }
@@ -282,6 +287,8 @@ fn a_project_cannot_start_thousands_of_jobs() {
             rt: None,
             ions: vec![100.0],
             precursor: None,
+            internal_standard: None,
+            internal_standard_min_area: None,
         })
         .collect();
     assert!(pf.to_json().unwrap_err().contains("more than 2000"));

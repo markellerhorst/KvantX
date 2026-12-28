@@ -24,3 +24,15 @@ A real-data test that cannot find its data (or the converter) **fails with a cle
 Real-data tests check structure and behavior (import, metadata, extraction, integration, consistency). They assert
 concrete analytical results only where such results were established independently; none are asserted yet.
 Do not put confidential sample names into `manifest.json`.
+
+The harness discovers files under `thermo_raw`, `mzml` and `targets`
+recursively. Directory names are case-insensitive on Windows. The manifest is
+descriptive and does not currently drive test selection. The target-table
+pipeline tests use the supplied table without assigning sample types or
+concentrations from filenames. They verify finite outputs, not analytical accuracy.
+For a serial local run use
+
+```powershell
+$env:KVANTX_TEST_DATA_DIR = ".\testData"
+cargo test --test real_data -- --ignored --test-threads=1
+```

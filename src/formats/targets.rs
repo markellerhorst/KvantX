@@ -53,6 +53,8 @@ pub fn parse_table(text: &str) -> Result<Vec<Analyte>, String> {
             rt,
             ions,
             precursor,
+            internal_standard: None,
+            internal_standard_min_area: None,
         });
     }
     if out.is_empty() {

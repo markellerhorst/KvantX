@@ -171,6 +171,41 @@ fn editing_selected_table_cells_changes_only_the_chosen_target() {
 }
 
 #[test]
+fn internal_standard_ratios_drive_calibration_and_survive_serialization() {
+    use kvantx::analysis::calibration::ResponseError;
+    use kvantx::formats::project::ProjectFile;
+    let mut a = app();
+    a.analytes = targets::parse_table("name,rt,ions\nAnalyte,5,150\nIS,5,250\n").unwrap();
+    for i in 0..3 {
+        add(&mut a, i, 0.0, 1.0);
+        a.samples[i].kind = Kind::Standard;
+        a.samples[i].cells[0].conc = (i + 1) as f64;
+        a.samples[i].cells[0].areas[0] = 100.0 * (i + 1) as f64;
+        a.samples[i].cells[1].areas[0] = 100.0;
+        a.samples[i].cells[0].found = true;
+        a.samples[i].cells[1].found = true;
+    }
+    a.set_internal_standard(0, Some(1), Some(50.0));
+    assert_eq!(a.response_of(1, 0), Ok(2.0));
+    assert!((a.fits[0].unwrap().m - 1.0).abs() < 1e-10);
+    let p = a.project_file();
+    let back = ProjectFile::from_json(&p.to_json().unwrap()).unwrap();
+    assert_eq!(back.analytes[0].internal_standard, Some(1));
+    assert_eq!(back.analytes[0].internal_standard_min_area, Some(50.0));
+    a.samples[1].cells[1].found = false;
+    assert_eq!(
+        a.response_of(1, 0),
+        Err(ResponseError::MissingInternalStandard)
+    );
+    a.samples[2].cells[1].areas[0] = 10.0;
+    assert_eq!(
+        a.response_of(2, 0),
+        Err(ResponseError::PoorInternalStandard)
+    );
+    assert!(a.conc_of(1, 0).is_none());
+}
+
+#[test]
 fn ms1_basis_quantifies_the_precursor_signal() {
     let mut a = app();
     a.analytes = targets::parse_table("name,rt,ions\nSynth,5.0,150;250;p:500\n").unwrap();

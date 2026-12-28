@@ -1,9 +1,7 @@
-# The `.kvantx` project format (schema 1, draft as currently implemented)
-
-> A revised specification is under review: [`PROJECT_FORMAT_REVISION.md`](PROJECT_FORMAT_REVISION.md). This draft is replaced when it is implemented.
+# The `.kvantx` project format (schema 2)
 
 A project is one file that stores the analysis state of KvantX and, optionally, copies of the original
-instrument files. KvantX 0.3 and later write schema 1. **Projects of earlier versions (`.quant`) are not
+instrument files. KvantX writes schema 2 and reads schema 1 without internal-standard assignments. **Projects of earlier versions (`.quant`) are not
 supported.**
 
 ## Container
@@ -25,12 +23,12 @@ larger than 64 MiB or is not valid UTF-8 JSON, or that has trailing data.
 | Field | Type | Meaning |
 |---|---|---|
 | `format` | text | always `"kvantx-project"` |
-| `schema` | integer | schema version, here `1`. A larger value is refused with an explanation, never guessed |
+| `schema` | integer | schema version, here `2`. A larger value is refused with an explanation |
 | `saved_by` | object | `application` (`"KvantX"`) and `version` of the program that wrote the file |
 | `saved_utc` | text | time of saving, ISO 8601, UTC |
 | `user` | text | user name at the time of saving |
 | `settings` | object | all analysis settings: m/z tolerance and unit, RT window, quantification mode, weighting, peak method, baseline option, signal (MS1/MS2), ion-ratio tolerance, alignment settings, zoom. Values are text, numbers or `true`/`false` |
-| `targets` | list | per target: `name`, `rt_min` (number or `null`), `product_ions` (list, the first is the quantifier), `precursor_mz` (number or `null`) |
+| `targets` | list | per target: `name`, `rt_min`, `product_ions`, `precursor_mz`, `internal_standard_target` (zero-based target index or null), `internal_standard_min_area` (positive number or null) |
 | `samples` | list | the input files, see below |
 | `audit` | object | `entries` (number of audit-trail entries) and `head` (hash of the last one) when the project was saved |
 
