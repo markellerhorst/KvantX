@@ -47,6 +47,54 @@ pub(crate) fn align_trace(d: &MzData) -> &[[f64; 2]] {
 }
 
 impl App {
+    /// Edit a calibration table cell. Selected rows share the value for this
+    /// target; an unselected row is edited on its own.
+    pub fn edit_table_concentration(
+        &mut self,
+        file: usize,
+        target: usize,
+        value: f64,
+        merge_undo: bool,
+    ) {
+        if file >= self.samples.len()
+            || target >= self.analytes.len()
+            || !value.is_finite()
+            || value < 0.0
+        {
+            return;
+        }
+        let files = if self.samples[file].show {
+            self.shown()
+        } else {
+            vec![file]
+        };
+        if !merge_undo || self.last_undo_label != "concentration" {
+            self.push_undo("concentration");
+        }
+        for &s in &files {
+            if let Some(c) = self.samples[s].cells.get_mut(target) {
+                c.conc = value;
+            }
+            if value > 0.0 && self.samples[s].kind == Kind::Unknown {
+                self.samples[s].kind = Kind::Standard;
+            }
+        }
+        self.refit(target);
+        self.audit.log(
+            "CONCENTRATION_SET",
+            &format!(
+                "files={} target={} conc={}",
+                files
+                    .iter()
+                    .map(|&i| self.samples[i].data.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(","),
+                self.analytes[target].name,
+                value
+            ),
+        );
+    }
+
     // ---------------- computation ----------------
     /// Recomputes the chromatograms, peaks and areas of every target in file `s` with the scientific engine.
     /// Boundaries that were set by hand are kept.
@@ -342,7 +390,7 @@ impl App {
         if !c.found || f.m == 0.0 {
             return None;
         }
-        Some((c.areas[0] - f.b) / f.m)
+        f.concentration(*c.areas.first()?)
     }
 
     /// Mean ratio of qualifier ion `ion` to the quantifier ion over the included standards of target `a`.
@@ -384,7 +432,10 @@ impl App {
         if sm.kind == Kind::Blank {
             f.push("PEAK IN BLANK".into());
         }
-        if let (Some(fit), Some(cc)) = (self.fits.get(a).copied().flatten(), self.conc_of(s, a)) {
+        if let Some(fit) = self.fits.get(a).copied().flatten() {
+            let Some(cc) = fit.estimate(c.areas[0]) else {
+                return f.join("; ");
+            };
             if sm.kind != Kind::Standard && (cc < fit.lo || cc > fit.hi) {
                 f.push("outside cal range".into());
             }
@@ -533,7 +584,7 @@ impl App {
     /// Gives every selected file the concentration `conc` for `target` (conc = 0 removes it) and marks them as standards.
     pub fn assign_standards(&mut self, target: usize, conc: f64) {
         let files = self.shown();
-        if files.is_empty() || target >= self.analytes.len() {
+        if files.is_empty() || target >= self.analytes.len() || !conc.is_finite() || conc < 0.0 {
             return;
         }
         self.push_undo(if conc > 0.0 {

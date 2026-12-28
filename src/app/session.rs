@@ -4,6 +4,19 @@ use crate::analysis::engine::AnalysisEngine;
 use crate::app::layout::Layout;
 use crate::app::state::{App, MAX_UNDO, Sample, SampleState, Scope, Snapshot, Tab, View};
 use crate::domain::settings::AnalysisSettings;
+
+/// Move one position without wrapping. An empty list has no position.
+#[must_use]
+pub fn adjacent_index(current: usize, len: usize, forward: bool) -> Option<usize> {
+    if current >= len {
+        return None;
+    }
+    Some(if forward {
+        current.saturating_add(1).min(len - 1)
+    } else {
+        current.saturating_sub(1)
+    })
+}
 use crate::domain::types::Kind;
 use crate::domain::types::Theme;
 use crate::support::audit::Audit;
@@ -60,7 +73,7 @@ impl App {
             col_w: [0.0; 4], embed_raw: true, saving: 0, capture: None,
             layout: Layout::default(), layout_gen: 0, saved_layout: Layout::default(), saved_settings: AnalysisSettings::default(), theme: Theme::System, saved_theme: Theme::System, applied_theme: None, styled_dark: None,
             panel_height: 400.0, reason_for: None, reason_was_manual: false, new_project_form: None, prefs_dirty: false,
-            show_prefs: false, reset_cal: false, zoom_chrom: None, zoom_spec: None, reset_chrom: false, reset_spec: false, spec_last: None, assign_target: 0, assign_conc: 1.0, quick_mz: 100.0, quick_level: 1,
+            show_prefs: false, reset_cal: false, zoom_chrom: None, zoom_spec: None, reset_chrom: false, reset_spec: false, spec_last: None, quick_mz: 100.0, quick_level: 1,
         }
     }
 

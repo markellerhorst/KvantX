@@ -2,33 +2,83 @@
 
 use crate::domain::Spectrum;
 
-/// Summed intensity within +-tol of mz for every MS2 scan -> (rt, intensity)
-#[must_use]
-pub fn extract(spectra: &[Spectrum], mz: f64, tol: f64) -> Vec<[f64; 2]> {
+/// Invalid scientific input for ion extraction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum XicError {
+    InvalidWindow,
+    ArrayLengthMismatch,
+    NonFiniteValue,
+    NonFiniteSum,
+}
+
+/// Sum all intensities in an inclusive mass window, independent of mass ordering.
+/// Duplicate masses are separate measured entries and are summed.
+pub fn try_intensity_near(
+    mz: &[f64],
+    inten: &[f32],
+    target: f64,
+    tol: f64,
+) -> Result<f64, XicError> {
+    let (lo, hi) = (target - tol, target + tol);
+    if !target.is_finite()
+        || target <= 0.0
+        || !tol.is_finite()
+        || tol < 0.0
+        || !lo.is_finite()
+        || !hi.is_finite()
+    {
+        return Err(XicError::InvalidWindow);
+    }
+    if mz.len() != inten.len() {
+        return Err(XicError::ArrayLengthMismatch);
+    }
+    let (mut sum, mut correction) = (0.0f64, 0.0f64);
+    for (&mass, &intensity) in mz.iter().zip(inten) {
+        if !mass.is_finite() || !intensity.is_finite() {
+            return Err(XicError::NonFiniteValue);
+        }
+        if mass >= lo && mass <= hi {
+            let value = f64::from(intensity);
+            let next = sum + value;
+            correction += if sum.abs() >= value.abs() {
+                (sum - next) + value
+            } else {
+                (value - next) + sum
+            };
+            sum = next;
+        }
+    }
+    let result = sum + correction;
+    if !result.is_finite() {
+        return Err(XicError::NonFiniteSum);
+    }
+    Ok(result)
+}
+
+/// Checked extraction from every scan.
+pub fn try_extract(spectra: &[Spectrum], mz: f64, tol: f64) -> Result<Vec<[f64; 2]>, XicError> {
+    try_intensity_near(&[], &[], mz, tol)?;
     spectra
         .iter()
         .map(|s| {
-            let mut i = s.mz.partition_point(|&x| x < mz - tol);
-            let mut sum = 0.0f64;
-            while i < s.mz.len() && s.mz[i] <= mz + tol {
-                sum += s.inten[i] as f64;
-                i += 1;
+            if !s.rt.is_finite() {
+                return Err(XicError::NonFiniteValue);
             }
-            [s.rt, sum]
+            Ok([s.rt, try_intensity_near(&s.mz, &s.inten, mz, tol)?])
         })
         .collect()
 }
 
-/// Summed intensity of all peaks within +-tol of `target` in one spectrum (m/z must be ascending).
+/// Summed intensity within +-tol of mz for every MS2 scan -> (rt, intensity)
+#[must_use]
+pub fn extract(spectra: &[Spectrum], mz: f64, tol: f64) -> Vec<[f64; 2]> {
+    try_extract(spectra, mz, tol).unwrap_or_else(|_| vec![[f64::NAN, f64::NAN]])
+}
+
+/// Compatibility entry point. Invalid input returns NaN. Prefer [`try_intensity_near`].
 #[must_use]
 pub fn intensity_near(mz: &[f64], inten: &[f32], target: f64, tol: f64) -> f64 {
-    let mut i = mz.partition_point(|&x| x < target - tol);
-    let mut sum = 0.0f64;
-    while i < mz.len() && mz[i] <= target + tol {
-        sum += inten[i] as f64;
-        i += 1;
-    }
-    sum
+    try_intensity_near(mz, inten, target, tol).unwrap_or(f64::NAN)
 }
 
 /// How a scan is checked against the precursor of a target.
@@ -84,14 +134,21 @@ pub struct FilteredTrace {
     pub other_precursor: usize,
 }
 
-/// Like [`extract`], but only from the scans that fragmented the precursor of `filter`.
-#[must_use]
-pub fn extract_for_precursor(
+/// Checked extraction from scans that fragmented the precursor of `filter`.
+pub fn try_extract_for_precursor(
     spectra: &[Spectrum],
     mz: f64,
     tol: f64,
     filter: PrecursorFilter,
-) -> FilteredTrace {
+) -> Result<FilteredTrace, XicError> {
+    try_intensity_near(&[], &[], mz, tol)?;
+    if !filter.mz.is_finite()
+        || filter.mz <= 0.0
+        || !filter.fallback_tol_da.is_finite()
+        || filter.fallback_tol_da < 0.0
+    {
+        return Err(XicError::InvalidWindow);
+    }
     let mut out = FilteredTrace {
         trace: Vec::new(),
         used: 0,
@@ -101,13 +158,32 @@ pub fn extract_for_precursor(
     for s in spectra {
         match filter.check(s) {
             PrecursorMatch::Matches => {
+                if !s.rt.is_finite() {
+                    return Err(XicError::NonFiniteValue);
+                }
                 out.used += 1;
                 out.trace
-                    .push([s.rt, intensity_near(&s.mz, &s.inten, mz, tol)]);
+                    .push([s.rt, try_intensity_near(&s.mz, &s.inten, mz, tol)?]);
             }
             PrecursorMatch::NoPrecursorRecorded => out.no_precursor += 1,
             PrecursorMatch::OtherPrecursor => out.other_precursor += 1,
         }
     }
-    out
+    Ok(out)
+}
+
+/// Compatibility entry point. Invalid input produces a NaN trace point.
+#[must_use]
+pub fn extract_for_precursor(
+    spectra: &[Spectrum],
+    mz: f64,
+    tol: f64,
+    filter: PrecursorFilter,
+) -> FilteredTrace {
+    try_extract_for_precursor(spectra, mz, tol, filter).unwrap_or(FilteredTrace {
+        trace: vec![[f64::NAN, f64::NAN]],
+        used: 0,
+        no_precursor: 0,
+        other_precursor: 0,
+    })
 }

@@ -234,16 +234,19 @@ impl AnalysisEngine {
                     let traces = mzs
                         .iter()
                         .map(|&mz| {
-                            let f = xic::extract_for_precursor(
+                            let f = xic::try_extract_for_precursor(
                                 spectra,
                                 mz,
                                 Self::tol_da(settings, mz),
                                 filter,
-                            );
+                            )
+                            .map_err(|e| {
+                                AnalysisError::InvalidInput(format!("ion extraction: {e:?}"))
+                            })?;
                             counts = (f.used, f.other_precursor, f.no_precursor);
-                            f.trace
+                            Ok(f.trace)
                         })
-                        .collect();
+                        .collect::<Result<Vec<_>, AnalysisError>>()?;
                     let (scans_used, scans_other_precursor, scans_without_precursor) = counts;
                     (
                         traces,
@@ -254,11 +257,18 @@ impl AnalysisEngine {
                         },
                     )
                 }
+                None if settings.basis == Basis::Ms1 && target.precursor.is_none() => {
+                    (vec![Vec::new()], Specificity::Ms1Precursor)
+                }
                 None => {
                     let traces = mzs
                         .iter()
-                        .map(|&mz| xic::extract(spectra, mz, Self::tol_da(settings, mz)))
-                        .collect();
+                        .map(|&mz| {
+                            xic::try_extract(spectra, mz, Self::tol_da(settings, mz)).map_err(|e| {
+                                AnalysisError::InvalidInput(format!("ion extraction: {e:?}"))
+                            })
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
                     let specificity = if settings.basis == Basis::Ms1 {
                         Specificity::Ms1Precursor
                     } else if settings.precursor_constraint {
@@ -292,13 +302,27 @@ impl AnalysisEngine {
             },
         };
         let baseline = Self::effective_baseline(settings);
+        let model: &dyn integration::BaselineModel = if baseline {
+            &integration::LinearBaseline
+        } else {
+            &integration::NoBaseline
+        };
         let areas = traces
             .iter()
             .map(|trace| match boundaries {
-                Some((start, end)) => integration::integrate(trace, start, end, baseline),
-                None => 0.0,
+                Some((start, end)) => match integration::integrate_with(trace, start, end, model) {
+                    Ok(area) => Ok(area.corrected),
+                    Err(
+                        integration::IntegrationError::InsufficientPoints
+                        | integration::IntegrationError::NoOverlap,
+                    ) => Ok(0.0),
+                    Err(e) => Err(AnalysisError::InvalidInput(format!(
+                        "peak integration: {e:?}"
+                    ))),
+                },
+                None => Ok(0.0),
             })
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(TargetResult {
             traces,
             boundaries,

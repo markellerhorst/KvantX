@@ -130,6 +130,47 @@ fn assigning_a_replicate_group_with_one_action() {
 }
 
 #[test]
+fn selected_target_assignments_survive_project_serialization() {
+    let mut a = app();
+    a.analytes = targets::parse_table("name,rt,ions\nA,5.0,150\nB,5.0,250\n").unwrap();
+    for i in 0..3 {
+        add(&mut a, i, 0.0, 1.0);
+    }
+    a.apply_click(0, false, false);
+    a.apply_click(2, true, false);
+    a.assign_standards(1, 4.0);
+    let p = a.project_file();
+    let saved = kvantx::formats::project::ProjectFile::from_json(&p.to_json().unwrap()).unwrap();
+    for (i, sample) in saved.samples.iter().enumerate().take(3) {
+        let cells = &sample.cells;
+        assert_eq!(cells[0].conc, 0.0);
+        assert_eq!(cells[1].conc, if i == 1 { 0.0 } else { 4.0 });
+    }
+    a.undo();
+    assert_eq!(a.samples[0].cells[1].conc, 0.0);
+    assert_eq!(a.samples[2].cells[1].conc, 0.0);
+}
+
+#[test]
+fn editing_selected_table_cells_changes_only_the_chosen_target() {
+    let mut a = app();
+    a.analytes = targets::parse_table("name,rt,ions\nA,5.0,150\nPyroglutamine,5.0,250\n").unwrap();
+    for i in 0..3 {
+        add(&mut a, i, 0.0, 1.0);
+    }
+    a.apply_click(0, false, false);
+    a.apply_click(2, true, false);
+    a.edit_table_concentration(2, 1, 5.0, false);
+    assert_eq!(a.samples[0].cells[1].conc, 5.0);
+    assert_eq!(a.samples[1].cells[1].conc, 0.0);
+    assert_eq!(a.samples[2].cells[1].conc, 5.0);
+    assert!(a.samples.iter().all(|s| s.cells[0].conc == 0.0));
+    a.undo();
+    assert_eq!(a.samples[0].cells[1].conc, 0.0);
+    assert_eq!(a.samples[2].cells[1].conc, 0.0);
+}
+
+#[test]
 fn ms1_basis_quantifies_the_precursor_signal() {
     let mut a = app();
     a.analytes = targets::parse_table("name,rt,ions\nSynth,5.0,150;250;p:500\n").unwrap();

@@ -357,8 +357,6 @@ pub struct App {
     pub(crate) reset_chrom: bool,
     pub(crate) reset_spec: bool,
     pub(crate) spec_last: Option<(usize, usize)>,
-    pub(crate) assign_target: usize,
-    pub(crate) assign_conc: f64,
     /// Public for the integration tests, which drive the application without a window.
     pub quick_mz: f64,
     /// Public for the integration tests, which drive the application without a window.

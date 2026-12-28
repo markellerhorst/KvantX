@@ -253,6 +253,57 @@ impl App {
         if ctx.wants_keyboard_input() {
             return;
         }
+        if self.tab == Tab::Analyze
+            && self.new_project_form.is_none()
+            && !self.show_prefs
+            && !self.show_about
+            && !self.show_readme
+            && !self.show_credits
+            && !self.layout.settings.open
+            && !self.layout.audit.open
+            && !self.editing
+        {
+            let arrow = ctx.input_mut(|i| {
+                let pos = i.events.iter().position(|e| matches!(e,
+                    egui::Event::Key { key: Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight,
+                        pressed: true, repeat: false, modifiers, .. } if modifiers.is_none()));
+                pos.and_then(|p| match i.events.remove(p) {
+                    egui::Event::Key { key, .. } => Some(key),
+                    _ => None,
+                })
+            });
+            if let Some(key) = arrow {
+                use crate::app::session::adjacent_index;
+                match key {
+                    Key::ArrowUp | Key::ArrowDown => {
+                        if let Some(current) = self.cur() {
+                            if let Some(next) =
+                                adjacent_index(current, self.samples.len(), key == Key::ArrowDown)
+                            {
+                                if next != current {
+                                    self.apply_click(next, false, false);
+                                    self.pinned_scan = None;
+                                }
+                            }
+                        }
+                    }
+                    Key::ArrowLeft | Key::ArrowRight if self.layout.spectrum => {
+                        if let Some((file, scan, _)) = self.spectrum_pick() {
+                            if self.cur() == Some(file) {
+                                let len = self.samples[file].data.spectra.len();
+                                if let Some(next) =
+                                    adjacent_index(scan, len, key == Key::ArrowRight)
+                                {
+                                    self.follow_hover = false;
+                                    self.pinned_scan = Some((file, next));
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         let cs = Modifiers::COMMAND.plus(Modifiers::SHIFT);
         let (redo, undo, save, open, new) = ctx.input_mut(|i| {
             (

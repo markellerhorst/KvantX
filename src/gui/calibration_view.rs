@@ -1,6 +1,6 @@
 //! Results table, calibration, results matrix and calibration setup.
 use crate::gui::widgets::{
-    dv, dv_conc, enlarge_plot_fonts, export_req_cal, plot_outer_rect, safe_name,
+    dv_conc, enlarge_plot_fonts, export_req_cal, plot_outer_rect, safe_name,
 };
 
 use crate::app::state::{App, ExportKind, WEIGHTS};
@@ -144,30 +144,25 @@ impl App {
                                     })
                                     .map(|&i| self.samples[i].cells[a].areas[0])
                                     .collect();
-                                let mean = if used.is_empty() {
-                                    0.0
-                                } else {
-                                    used.iter().sum::<f64>() / used.len() as f64
-                                };
-                                let rsd = if used.len() >= 2 && mean > 0.0 {
-                                    let var = used.iter().map(|v| (v - mean).powi(2)).sum::<f64>()
-                                        / (used.len() as f64 - 1.0);
-                                    100.0 * var.sqrt() / mean
-                                } else {
-                                    0.0
-                                };
+                                let stats =
+                                    crate::analysis::calibration::replicate_statistics(&used);
                                 ui.strong(format!(
                                     "Level {} {}",
                                     fmt::sci(c0),
                                     self.settings.units
                                 ));
                                 ui.label(format!("n = {}/{}", used.len(), group.len()));
-                                ui.label(format!("mean {}", fmt::sci(mean)));
-                                ui.label(if used.len() >= 2 {
-                                    format!("RSD {} %", fmt::sci(rsd))
-                                } else {
-                                    String::new()
-                                });
+                                ui.label(
+                                    stats
+                                        .map(|s| format!("mean {}", fmt::sci(s.mean)))
+                                        .unwrap_or_else(|| "mean unavailable".into()),
+                                );
+                                ui.label(
+                                    stats
+                                        .and_then(|s| s.cv_percent)
+                                        .map(|v| format!("RSD {} %", fmt::sci(v)))
+                                        .unwrap_or_else(|| "RSD unavailable".into()),
+                                );
                                 ui.label("");
                                 ui.end_row();
                                 for &si in group {
@@ -330,6 +325,28 @@ impl App {
             }
         }
         ui.allocate_rect(full_rect, egui::Sense::hover());
+        if let Some(f) = fit {
+            ui.collapsing("Calibration residuals", |ui| {
+                ui.weak("Observed response minus fitted response for included standards.");
+                let points: Vec<[f64; 2]> = std_idx
+                    .iter()
+                    .filter_map(|&i| {
+                        let c = &self.samples[i].cells[a];
+                        if !c.found || !c.include {
+                            return None;
+                        }
+                        Some([c.conc, f.residual(c.conc, *c.areas.first()?)?])
+                    })
+                    .collect();
+                Plot::new("cal_residuals")
+                    .height(160.0)
+                    .x_axis_label("Concentration")
+                    .y_axis_label("Response residual")
+                    .show(ui, |plot| {
+                        plot.points(Points::new(points).name("residuals").radius(4.0_f32));
+                    });
+            });
+        }
         if cal_reset {
             self.reset_cal = true;
             ui.ctx().request_repaint();
@@ -463,61 +480,8 @@ impl App {
             ui.label("Load a target table first.");
             return;
         }
-        ui.heading("Calibration setup");
-        ui.weak("Each target has its own calibration. A standard file carries a concentration per target (blank = not a standard for that target). \
-                 Replicates simply share the same concentration; all replicates are used unless you exclude one in the calibration table (Chromatograms tab).");
-        if self.assign_target >= self.analytes.len() {
-            self.assign_target = 0;
-        }
-        let n_sel = self.shown().len();
-        let (mut assign, mut clear) = (false, false);
-        ui.horizontal(|ui| {
-            ui.label(format!("{} selected file(s) →", n_sel));
-            ui.label("target");
-            egui::ComboBox::new("assign_t", "")
-                .selected_text(self.analytes[self.assign_target].name.clone())
-                .show_ui(ui, |ui| {
-                    for i in 0..self.analytes.len() {
-                        let n = self.analytes[i].name.clone();
-                        ui.selectable_value(&mut self.assign_target, i, n);
-                    }
-                });
-            ui.label("concentration");
-            ui.add(dv(&mut self.assign_conc).speed(0.1).range(0.0..=1e9));
-            ui.label(self.settings.units.clone());
-            if ui
-                .add_enabled(
-                    n_sel > 0 && self.assign_conc > 0.0,
-                    egui::Button::new("Assign as standards"),
-                )
-                .clicked()
-            {
-                assign = true;
-            }
-            if ui
-                .add_enabled(n_sel > 0, egui::Button::new("Remove concentration"))
-                .clicked()
-            {
-                clear = true;
-            }
-        });
-        ui.weak("Changing the type of a file that is part of a multi-selection sets all selected files to that type.");
-        ui.weak("Only files of type Standard are listed below.");
-        ui.weak("Tip: select the replicate files in the sample list (Ctrl/Shift+click), pick the target and the level, press Assign; repeat for the next level.");
-        if assign {
-            self.assign_standards(self.assign_target, self.assign_conc);
-        }
-        if clear {
-            self.assign_standards(self.assign_target, 0.0);
-        }
-        ui.separator();
-        let (na, ns) = (self.analytes.len(), self.samples.len());
-        let std_files: Vec<usize> = (0..ns)
-            .filter(|&s| self.samples[s].kind == Kind::Standard)
-            .collect();
-        if std_files.is_empty() {
-            ui.label("No files are marked as Standard yet: select files in the sample list and press 'Assign as standards' (or set their type to Standard).");
-        }
+        let na = self.analytes.len();
+        let mut file_click = None;
         let mut change: Option<(usize, usize, f64)> = None;
         let mut kind_change: Option<(usize, Kind)> = None;
         egui::ScrollArea::both().id_salt("setup").show(ui, |ui| {
@@ -528,9 +492,15 @@ impl App {
                     ui.strong(format!("{} ({})", an.name, self.settings.units));
                 }
                 ui.end_row();
-                for &s in &std_files {
-                    ui.label(&self.samples[s].data.name);
-                    let mut k = self.samples[s].kind;
+                for (s, sample) in self.samples.iter().enumerate() {
+                    if ui
+                        .selectable_label(sample.show, &sample.data.name)
+                        .clicked()
+                    {
+                        let modifiers = ui.input(|i| i.modifiers);
+                        file_click = Some((s, modifiers.command, modifiers.shift));
+                    }
+                    let mut k = sample.kind;
                     egui::ComboBox::new(("setupkind", s), "")
                         .selected_text(k.label())
                         .show_ui(ui, |ui| {
@@ -538,11 +508,11 @@ impl App {
                                 ui.selectable_value(&mut k, kk, kk.label());
                             }
                         });
-                    if k != self.samples[s].kind {
+                    if k != sample.kind {
                         kind_change = Some((s, k));
                     }
                     for a in 0..na {
-                        let old = self.samples[s].cells.get(a).map(|c| c.conc).unwrap_or(0.0);
+                        let old = sample.cells.get(a).map(|c| c.conc).unwrap_or(0.0);
                         let mut v = old;
                         if ui
                             .add(dv_conc(&mut v).speed(0.1).range(0.0..=1e9))
@@ -556,25 +526,12 @@ impl App {
                 }
             });
         });
+        if let Some((file, ctrl, shift)) = file_click {
+            self.apply_click(file, ctrl, shift);
+        }
         let dragging = ui.ctx().input(|i| i.pointer.any_down());
         if let Some((s, a, v)) = change {
-            if !(dragging && self.last_undo_label == "concentration") {
-                self.push_undo("concentration");
-            }
-            if let Some(c) = self.samples[s].cells.get_mut(a) {
-                c.conc = v;
-            }
-            if v > 0.0 && self.samples[s].kind == Kind::Unknown {
-                self.samples[s].kind = Kind::Standard;
-            }
-            self.refit(a);
-            self.audit.log(
-                "CONCENTRATION_SET",
-                &format!(
-                    "file={} target={} conc={}",
-                    self.samples[s].data.name, self.analytes[a].name, v
-                ),
-            );
+            self.edit_table_concentration(s, a, v, dragging);
         }
         if let Some((s, k)) = kind_change {
             self.set_type(s, k);

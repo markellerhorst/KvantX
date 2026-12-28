@@ -250,6 +250,15 @@ impl AdaptiveFinder {
 /// Initial automatic boundaries around the tallest point (within hint +- win if RT known).
 #[must_use]
 pub fn auto_peak(x: &[[f64; 2]], hint: Option<f64>, win: f64) -> Option<(f64, f64)> {
+    if x.len() < 2
+        || x.iter().flatten().any(|v| !v.is_finite())
+        || x.windows(2).any(|w| w[1][0] <= w[0][0])
+        || hint.is_some_and(|h| !h.is_finite())
+        || !win.is_finite()
+        || win < 0.0
+    {
+        return None;
+    }
     let (mut ai, mut best) = (None, 0.0);
     for (i, p) in x.iter().enumerate() {
         if let Some(h) = hint {

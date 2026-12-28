@@ -6,6 +6,16 @@ use common::{add, app, targets};
 use kvantx::app::{App, Kind};
 
 #[test]
+fn navigation_stops_at_list_boundaries() {
+    use kvantx::app::session::adjacent_index;
+    assert_eq!(adjacent_index(0, 0, true), None);
+    assert_eq!(adjacent_index(0, 3, false), Some(0));
+    assert_eq!(adjacent_index(2, 3, true), Some(2));
+    assert_eq!(adjacent_index(1, 3, false), Some(0));
+    assert_eq!(adjacent_index(1, 3, true), Some(2));
+}
+
+#[test]
 fn explorer_style_selection() {
     let mut a = app();
     for i in 0..4 {

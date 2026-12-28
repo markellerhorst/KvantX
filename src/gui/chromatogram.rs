@@ -757,6 +757,12 @@ impl App {
         if add_q {
             self.add_quick_target();
         }
+        let shift_above = matches!(self.view, View::Tic | View::Bpc);
+        if shift_above {
+            if let Some(s) = cur {
+                self.ui_shift(ui, s);
+            }
+        }
         let needs_cur = self.view == View::Xic && self.scope != Scope::Files;
         if self.view == View::Xic && self.analytes.is_empty() {
             ui.label("Load a target table (.csv) to see target XICs. TIC and BPC views work without one.");
@@ -769,8 +775,10 @@ impl App {
         } else {
             self.ui_overlay(ui, cur);
         }
-        if let Some(s) = cur {
-            self.ui_shift(ui, s);
+        if !shift_above {
+            if let Some(s) = cur {
+                self.ui_shift(ui, s);
+            }
         }
     }
 }
