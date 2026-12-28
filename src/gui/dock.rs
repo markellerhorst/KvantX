@@ -120,7 +120,7 @@ impl App {
         let right = self.layout.chromatogram || self.layout.spectrum;
         match (left, right) {
             (true, true) => {
-                let id = egui::Id::new("analysis_split");
+                let id = egui::Id::unique("analysis_split");
                 let (l, r) = splitter_x(ui, id, rect, &mut self.layout.left_frac, 220.0);
                 self.ui_column(ui, l, PanelId::Files, PanelId::Compound);
                 self.ui_column(ui, r, PanelId::Chromatogram, PanelId::Spectrum);
@@ -146,7 +146,7 @@ impl App {
             };
             let (upper, lower) = splitter_y(
                 ui,
-                egui::Id::new(("column_split", top as u8)),
+                egui::Id::unique(("column_split", top as u8)),
                 rect,
                 frac,
                 110.0,
@@ -162,8 +162,12 @@ impl App {
 
     /// Draws a panel inside `rect`: a thin frame, then the title bar and the content.
     fn ui_panel_in(&mut self, ui: &mut egui::Ui, rect: egui::Rect, panel: PanelId) {
-        ui.painter()
-            .rect_stroke(rect, 3.0, ui.visuals().widgets.noninteractive.bg_stroke);
+        ui.painter().rect_stroke(
+            rect,
+            3.0,
+            ui.visuals().widgets.noninteractive.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
         let inner = rect.shrink(6.0);
         let builder = egui::UiBuilder::new()
             .id_salt(("panel", panel as u8))
@@ -199,16 +203,7 @@ impl App {
         match panel {
             PanelId::Files => self.ui_files_panel(ui),
             PanelId::Compound => self.ui_compound_panel(ui),
-            // The chromatogram has more controls than fit in a small pane: it scrolls instead of
-            // growing, which keeps the other panes at their size.
-            PanelId::Chromatogram => {
-                egui::ScrollArea::vertical()
-                    .id_salt("chromatogram_scroll")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        self.ui_chrom(ui);
-                    });
-            }
+            PanelId::Chromatogram => self.ui_chrom(ui),
             PanelId::Spectrum => self.ui_spectrum(ui),
         }
         if close {
@@ -254,14 +249,14 @@ impl App {
         let rect = ui.available_rect_before_wrap();
         let (left, right) = splitter_x(
             ui,
-            egui::Id::new("calibration_split_x"),
+            egui::Id::unique("calibration_split_x"),
             rect,
             &mut self.layout.cal_left_frac,
             320.0,
         );
         let (top, bottom) = splitter_y(
             ui,
-            egui::Id::new("calibration_split_y"),
+            egui::Id::unique("calibration_split_y"),
             left,
             &mut self.layout.cal_left_top_frac,
             150.0,
@@ -286,8 +281,12 @@ impl App {
         scroll: bool,
         body: fn(&mut App, &mut egui::Ui),
     ) {
-        ui.painter()
-            .rect_stroke(rect, 3.0, ui.visuals().widgets.noninteractive.bg_stroke);
+        ui.painter().rect_stroke(
+            rect,
+            3.0,
+            ui.visuals().widgets.noninteractive.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
         let inner = rect.shrink(6.0);
         let mut child = ui.new_child(
             egui::UiBuilder::new()

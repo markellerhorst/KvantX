@@ -46,15 +46,15 @@ impl App {
                                 .clicked()
                             {
                                 remove = Some(i);
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Select only this file").clicked() {
                                 click = Some((i, false, false));
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Use as alignment reference").clicked() {
                                 set_ref = Some(i);
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui
                                 .add_enabled(
@@ -64,7 +64,7 @@ impl App {
                                 .clicked()
                             {
                                 sort = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                         });
                         let mut kk = s.kind;

@@ -32,10 +32,8 @@ pub fn root_from_exe(exe: &Path) -> PathBuf {
             .components()
             .take(2)
             .any(|c| matches!(c.as_os_str().to_str(), Some("debug" | "release")));
-        if in_profile {
-            if let Some(root) = ancestor.parent() {
-                return root.to_path_buf();
-            }
+        if in_profile && let Some(root) = ancestor.parent() {
+            return root.to_path_buf();
         }
     }
     dir.to_path_buf()

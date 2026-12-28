@@ -86,6 +86,7 @@ pub struct LoadInfo {
 /// Messages from background threads to the UI thread.
 pub(crate) enum Msg {
     Loaded(Box<MzData>, LoadInfo),
+    Screenshot(Arc<egui::ColorImage>),
     Err(String),
     Finished,
     ProjectSaved {

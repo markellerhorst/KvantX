@@ -242,29 +242,29 @@ impl App {
             rt_shift: 0.0,
             shift_ui: 0.0,
         };
-        if let Some(p) = self.pending.as_mut() {
-            if let Some(rec) = p.recs.iter().find(|r| r.path == info.path) {
-                sm.kind = Kind::from_label(&rec.kind);
-                sm.rt_shift = rec.rt_shift;
-                sm.shift_ui = rec.rt_shift;
-                sm.show = rec.show;
-                sm.cells = (0..na).map(|_| Cell::new()).collect();
-                for c in &rec.cells {
-                    if c.analyte < na {
-                        let cell = &mut sm.cells[c.analyte];
-                        cell.found = c.found;
-                        cell.manual = c.manual;
-                        cell.start = c.start;
-                        cell.end = c.end;
-                        cell.logged = (c.start, c.end);
-                        cell.include = c.include;
-                        cell.conc = c.conc;
-                        cell.reason = c.reason.clone();
-                    }
+        if let Some(p) = self.pending.as_mut()
+            && let Some(rec) = p.recs.iter().find(|r| r.path == info.path)
+        {
+            sm.kind = Kind::from_label(&rec.kind);
+            sm.rt_shift = rec.rt_shift;
+            sm.shift_ui = rec.rt_shift;
+            sm.show = rec.show;
+            sm.cells = (0..na).map(|_| Cell::new()).collect();
+            for c in &rec.cells {
+                if c.analyte < na {
+                    let cell = &mut sm.cells[c.analyte];
+                    cell.found = c.found;
+                    cell.manual = c.manual;
+                    cell.start = c.start;
+                    cell.end = c.end;
+                    cell.logged = (c.start, c.end);
+                    cell.include = c.include;
+                    cell.conc = c.conc;
+                    cell.reason = c.reason.clone();
                 }
-                if !rec.raw_sha256.is_empty() && rec.raw_sha256 != info.raw_sha {
-                    p.mismatches.push(sm.data.name.clone());
-                }
+            }
+            if !rec.raw_sha256.is_empty() && rec.raw_sha256 != info.raw_sha {
+                p.mismatches.push(sm.data.name.clone());
             }
         }
         self.samples.push(sm);
@@ -272,20 +272,21 @@ impl App {
         if !in_project {
             self.sel_s = i;
             self.anchor = i;
-            if self.settings.align_on && self.align_ref < i {
-                if let Some(sh) = self.compute_shift(i) {
-                    self.samples[i].rt_shift = sh;
-                    self.samples[i].shift_ui = sh;
-                    let msg = format!(
-                        "file={} sha256={} reference={} shift_min={:.4} max_search_min={}",
-                        self.samples[i].data.name,
-                        self.samples[i].data.sha256,
-                        self.samples[self.align_ref].data.name,
-                        sh,
-                        self.settings.align_max
-                    );
-                    self.audit.log("RT_ALIGNMENT", &msg);
-                }
+            if self.settings.align_on
+                && self.align_ref < i
+                && let Some(sh) = self.compute_shift(i)
+            {
+                self.samples[i].rt_shift = sh;
+                self.samples[i].shift_ui = sh;
+                let msg = format!(
+                    "file={} sha256={} reference={} shift_min={:.4} max_search_min={}",
+                    self.samples[i].data.name,
+                    self.samples[i].data.sha256,
+                    self.samples[self.align_ref].data.name,
+                    sh,
+                    self.settings.align_max
+                );
+                self.audit.log("RT_ALIGNMENT", &msg);
             }
         }
         self.recompute_sample(i);

@@ -116,12 +116,21 @@ impl App {
                 plot = plot.reset();
             }
             let pr = plot.show(ui, |pu| {
-                pu.line(Line::new(PlotPoints::from(all.clone())).color(Color32::GRAY));
+                pu.line(
+                    Line::new("MS2 peaks", PlotPoints::from(all.clone()))
+                        .allow_band(false)
+                        .color(Color32::GRAY),
+                );
                 for (k, ion, v) in &hl {
-                    pu.vline(VLine::new(*ion).color(pal(*k).gamma_multiply(0.5)));
+                    pu.vline(
+                        VLine::new(format!("ion reference {k}"), *ion)
+                            .color(pal(*k).gamma_multiply(0.5))
+                            .name(""),
+                    );
                     if !v.is_empty() {
                         pu.line(
-                            Line::new(PlotPoints::from(v.clone()))
+                            Line::new(format!("target ion {k}"), PlotPoints::from(v.clone()))
+                                .allow_band(false)
                                 .color(pal(*k))
                                 .width(2.5_f32),
                         );
@@ -132,6 +141,7 @@ impl App {
                     for (m, y) in &top10 {
                         pu.text(
                             Text::new(
+                                "",
                                 PlotPoint::new(*m, *y * scale),
                                 RichText::new(fmt::mz4(*m))
                                     .size(11.0)
@@ -155,17 +165,19 @@ impl App {
                     {
                         let right = m > (b.min()[0] + b.max()[0]) / 2.0;
                         pu.line(
-                            Line::new(PlotPoints::from(vec![[m, 0.0], [m, y]]))
+                            Line::new("hover peak", PlotPoints::from(vec![[m, 0.0], [m, y]]))
+                                .allow_band(false)
                                 .color(Color32::WHITE)
                                 .width(3.0_f32),
                         );
                         pu.points(
-                            Points::new(vec![[m, y]])
+                            Points::new("", vec![[m, y]])
                                 .radius(5.0_f32)
                                 .color(Color32::WHITE),
                         );
                         pu.text(
                             Text::new(
+                                "",
                                 PlotPoint::new(m, y),
                                 RichText::new(format!(
                                     "RT {:.2} min\nm/z {}",

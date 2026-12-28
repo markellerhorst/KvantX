@@ -213,13 +213,13 @@ impl AnalysisEngine {
                 target.name
             )));
         }
-        if let Some((start, end)) = manual {
-            if !(start.is_finite() && end.is_finite() && start <= end) {
-                return Err(AnalysisError::InvalidInput(format!(
-                    "invalid manual boundaries for target {}",
-                    target.name
-                )));
-            }
+        if let Some((start, end)) = manual
+            && !(start.is_finite() && end.is_finite() && start <= end)
+        {
+            return Err(AnalysisError::InvalidInput(format!(
+                "invalid manual boundaries for target {}",
+                target.name
+            )));
         }
         let spectra = if settings.basis == Basis::Ms1 {
             &run.ms1

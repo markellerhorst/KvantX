@@ -138,12 +138,11 @@ fn no_instrument_data_lies_in_the_repository_tree() {
                 {
                     walk(&path, found);
                 }
-            } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-                if ["raw", "mzml", "wiff", "wiff2", "baf", "tdf"]
+            } else if let Some(ext) = path.extension().and_then(|e| e.to_str())
+                && ["raw", "mzml", "wiff", "wiff2", "baf", "tdf"]
                     .contains(&ext.to_lowercase().as_str())
-                {
-                    found.push(path.display().to_string());
-                }
+            {
+                found.push(path.display().to_string());
             }
         }
     }

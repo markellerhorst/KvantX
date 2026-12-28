@@ -261,10 +261,10 @@ pub fn auto_peak(x: &[[f64; 2]], hint: Option<f64>, win: f64) -> Option<(f64, f6
     }
     let (mut ai, mut best) = (None, 0.0);
     for (i, p) in x.iter().enumerate() {
-        if let Some(h) = hint {
-            if (p[0] - h).abs() > win {
-                continue;
-            }
+        if let Some(h) = hint
+            && (p[0] - h).abs() > win
+        {
+            continue;
         }
         if p[1] > best {
             best = p[1];

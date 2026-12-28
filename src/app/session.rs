@@ -183,10 +183,10 @@ impl App {
     /// Applies key/value pairs written by [`App::params_vec`]; unknown keys are ignored.
     pub fn apply_params(&mut self, kv: &[(String, String)]) {
         self.settings.apply_pairs(kv);
-        if let Some((_, v)) = kv.iter().find(|(k, _)| k == "align_ref") {
-            if let Ok(x) = v.parse() {
-                self.align_ref = x;
-            }
+        if let Some((_, v)) = kv.iter().find(|(k, _)| k == "align_ref")
+            && let Ok(x) = v.parse()
+        {
+            self.align_ref = x;
         }
     }
 
@@ -306,10 +306,10 @@ impl App {
         if self.anchor >= n {
             self.anchor = n - 1;
         }
-        if !self.samples[self.sel_s].show {
-            if let Some(k) = (0..n).rev().find(|&k| self.samples[k].show) {
-                self.sel_s = k;
-            }
+        if !self.samples[self.sel_s].show
+            && let Some(k) = (0..n).rev().find(|&k| self.samples[k].show)
+        {
+            self.sel_s = k;
         }
     }
 

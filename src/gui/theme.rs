@@ -15,14 +15,14 @@ impl App {
             });
             self.applied_theme = Some(self.theme);
         }
-        let dark = ctx.style().visuals.dark_mode;
+        let dark = ctx.global_style().visuals.dark_mode;
         if self.styled_dark != Some(dark) {
-            ctx.style_mut(|style| {
+            ctx.global_style_mut(|style| {
                 style.spacing.item_spacing = egui::vec2(8.0, 5.0);
                 style.spacing.button_padding = egui::vec2(8.0, 3.0);
-                let rounding = egui::Rounding::same(3.0);
-                style.visuals.window_rounding = egui::Rounding::same(4.0);
-                style.visuals.menu_rounding = egui::Rounding::same(4.0);
+                let rounding = egui::CornerRadius::same(3);
+                style.visuals.window_corner_radius = egui::CornerRadius::same(4);
+                style.visuals.menu_corner_radius = egui::CornerRadius::same(4);
                 style.visuals.window_shadow = egui::epaint::Shadow::NONE;
                 style.visuals.popup_shadow = egui::epaint::Shadow::NONE;
                 let widgets = &mut style.visuals.widgets;
@@ -33,7 +33,7 @@ impl App {
                     &mut widgets.active,
                     &mut widgets.open,
                 ] {
-                    w.rounding = rounding;
+                    w.corner_radius = rounding;
                 }
             });
             self.styled_dark = Some(dark);

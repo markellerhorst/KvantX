@@ -144,7 +144,7 @@ impl App {
         let placement = self.layout.settings.clone();
         let mut action = SettingsAction::None;
         let mut window = egui::Window::new("Analysis settings")
-            .id(egui::Id::new(("analysis_settings", self.layout_gen)))
+            .id(egui::Id::unique(("analysis_settings", self.layout_gen)))
             .open(&mut open)
             .resizable(true);
         window = if placement.w > 0.0 {
@@ -337,7 +337,7 @@ impl App {
         let mut open = true;
         let placement = self.layout.audit.clone();
         let mut window = egui::Window::new("Audit trail (hash-chained)")
-            .id(egui::Id::new(("audit_window", self.layout_gen)))
+            .id(egui::Id::unique(("audit_window", self.layout_gen)))
             .open(&mut open)
             .resizable(true);
         window = if placement.w > 0.0 {
@@ -472,25 +472,23 @@ impl App {
         });
         let was_open = self.show_prefs;
         self.show_prefs = open;
-        if browse {
-            if let Some(p) = rfd::FileDialog::new()
+        if browse
+            && let Some(p) = rfd::FileDialog::new()
                 .set_title("Locate ThermoRawFileParser")
                 .add_filter("ThermoRawFileParser", &["exe", "dll"])
                 .pick_file()
-            {
-                self.trfp_path = p.to_string_lossy().to_string();
-                save = true;
-            }
+        {
+            self.trfp_path = p.to_string_lossy().to_string();
+            save = true;
         }
-        if browse_dir {
-            if let Some(p) = rfd::FileDialog::new()
+        if browse_dir
+            && let Some(p) = rfd::FileDialog::new()
                 .set_title("Choose the standard folder")
                 .set_directory(self.standard_dir_path())
                 .pick_folder()
-            {
-                self.data_dir = Some(p);
-                save_dirs = true;
-            }
+        {
+            self.data_dir = Some(p);
+            save_dirs = true;
         }
         if reset_dir {
             self.data_dir = None;
@@ -549,11 +547,10 @@ impl App {
                 ui.label("Default saving folder");
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut form.folder).desired_width(260.0));
-                    if ui.button("Browse…").clicked() {
-                        if let Some(dir) = self.dialog().set_title("Default saving folder").pick_folder() {
+                    if ui.button("Browse…").clicked()
+                        && let Some(dir) = self.dialog().set_title("Default saving folder").pick_folder() {
                             form.folder = dir.display().to_string();
                         }
-                    }
                 });
                 ui.end_row();
                 ui.label("Integration method");
@@ -573,11 +570,10 @@ impl App {
                     ui.label("ThermoRawFileParser");
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut form.trfp).desired_width(260.0));
-                        if ui.button("Browse…").clicked() {
-                            if let Some(file) = self.dialog().set_title("Locate ThermoRawFileParser").pick_file() {
+                        if ui.button("Browse…").clicked()
+                            && let Some(file) = self.dialog().set_title("Locate ThermoRawFileParser").pick_file() {
                                 form.trfp = file.display().to_string();
                             }
-                        }
                     });
                     ui.end_row();
                 }

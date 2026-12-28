@@ -8,32 +8,32 @@ use eframe::egui::{self, Key, Modifiers};
 impl App {
     /// The menu bar.
     pub(crate) fn menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        egui::menu::bar(ui, |ui| {
+        egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {
                 if ui
                     .add(egui::Button::new("New project").shortcut_text("Ctrl+N"))
                     .clicked()
                 {
                     self.request_new_project();
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui
                     .add(egui::Button::new("Open project…").shortcut_text("Ctrl+O"))
                     .clicked()
                 {
                     self.open_project_dialog(ctx);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui
                     .add(egui::Button::new("Save project").shortcut_text("Ctrl+S"))
                     .clicked()
                 {
                     self.save_project(ctx, false);
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Save project as…").clicked() {
                     self.save_project(ctx, true);
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.checkbox(&mut self.embed_raw, "Embed raw files when saving projects");
                 ui.separator();
@@ -48,20 +48,20 @@ impl App {
                             self.start_load_any(ctx, &f.to_string_lossy());
                         }
                     }
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Open target table…").clicked() {
                     self.open_targets_dialog();
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Save target table as…").clicked() {
                     self.save_targets_as();
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Export analysis results…").clicked() {
                     self.export_results_dialog();
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Exit").clicked() {
@@ -88,7 +88,7 @@ impl App {
                     .clicked()
                 {
                     self.undo();
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui
                     .add_enabled(
@@ -98,7 +98,7 @@ impl App {
                     .clicked()
                 {
                     self.redo();
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.weak(format!(
                     "history: {} back / {} forward (max {})",
@@ -107,7 +107,7 @@ impl App {
                 ui.separator();
                 if ui.button("Edit target table").clicked() {
                     self.tab = Tab::Calibration;
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             ui.menu_button("View", |ui| {
@@ -119,7 +119,7 @@ impl App {
                 ] {
                     if ui.selectable_label(self.tab == tab, name).clicked() {
                         self.tab = tab;
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
                 ui.separator();
@@ -161,64 +161,64 @@ impl App {
                 ui.separator();
                 if ui.button("Save layout…").clicked() {
                     self.save_layout_dialog();
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Load layout…").clicked() {
                     self.load_layout_dialog();
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Reset layout").clicked() {
                     self.reset_layout();
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Audit trail").clicked() {
                     self.layout.audit.open = true;
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             ui.menu_button("Settings", |ui| {
                 if ui.button("Analysis settings…").clicked() {
                     self.layout.settings.open = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Preferences…").clicked() {
                     self.show_prefs = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if ui.button("Save settings to file…").clicked() {
                     self.export_settings_dialog();
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Load settings from file…").clicked() {
                     self.import_settings_dialog();
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Reset settings to defaults").clicked() {
                     self.reset_settings();
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             ui.menu_button("Help", |ui| {
                 if ui.button("README (offline)").clicked() {
                     self.show_readme = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("About KvantX").clicked() {
                     self.show_about = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Credits & licenses").clicked() {
                     self.show_credits = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if ui.button("Verify audit trail integrity").clicked() {
                     self.status = match audit::verify(&self.audit.path) {
                         Ok(n) => format!("Audit trail intact: {} entries, hash chain verified", n),
                         Err(e) => format!("AUDIT TRAIL PROBLEM: {}", e),
                     };
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 ui.label(format!("KvantX v{}", VERSION));
@@ -250,7 +250,7 @@ impl App {
             ctx.set_zoom_factor(self.settings.zoom);
             self.write_settings();
         }
-        if ctx.wants_keyboard_input() {
+        if ctx.egui_wants_keyboard_input() {
             return;
         }
         if self.tab == Tab::Analyze
@@ -276,27 +276,23 @@ impl App {
                 use crate::app::session::adjacent_index;
                 match key {
                     Key::ArrowUp | Key::ArrowDown => {
-                        if let Some(current) = self.cur() {
-                            if let Some(next) =
+                        if let Some(current) = self.cur()
+                            && let Some(next) =
                                 adjacent_index(current, self.samples.len(), key == Key::ArrowDown)
-                            {
-                                if next != current {
-                                    self.apply_click(next, false, false);
-                                    self.pinned_scan = None;
-                                }
-                            }
+                            && next != current
+                        {
+                            self.apply_click(next, false, false);
+                            self.pinned_scan = None;
                         }
                     }
                     Key::ArrowLeft | Key::ArrowRight if self.layout.spectrum => {
-                        if let Some((file, scan, _)) = self.spectrum_pick() {
-                            if self.cur() == Some(file) {
-                                let len = self.samples[file].data.spectra.len();
-                                if let Some(next) =
-                                    adjacent_index(scan, len, key == Key::ArrowRight)
-                                {
-                                    self.follow_hover = false;
-                                    self.pinned_scan = Some((file, next));
-                                }
+                        if let Some((file, scan, _)) = self.spectrum_pick()
+                            && self.cur() == Some(file)
+                        {
+                            let len = self.samples[file].data.spectra.len();
+                            if let Some(next) = adjacent_index(scan, len, key == Key::ArrowRight) {
+                                self.follow_hover = false;
+                                self.pinned_scan = Some((file, next));
                             }
                         }
                     }

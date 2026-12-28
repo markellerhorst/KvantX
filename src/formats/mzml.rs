@@ -127,35 +127,39 @@ pub fn parse_bytes(name: &str, bytes: &[u8]) -> Result<MzData, String> {
                 match n.trim() {
                     "binary" => {
                         in_bin = false;
-                        if let Some(c) = cur.as_mut() {
-                            if in_bda && (c.level == 1 || c.level == 2) && kind != 0 {
-                                if unsupported {
-                                    return Err("numpress-compressed data is not supported".into());
-                                }
-                                let mut raw = b64(&bin);
-                                if zlib {
-                                    raw = inflate::zlib_decompress(&raw)?;
-                                }
-                                let vals: Vec<f64> = if is64 {
-                                    raw.chunks_exact(8)
-                                        .map(|b| {
-                                            f64::from_le_bytes([
-                                                b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
-                                            ])
-                                        })
-                                        .collect()
-                                } else {
-                                    raw.chunks_exact(4)
-                                        .map(|b| {
-                                            f32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f64
-                                        })
-                                        .collect()
-                                };
-                                if kind == 1 {
-                                    c.mz = vals;
-                                } else {
-                                    c.inten = vals.into_iter().map(|v| v as f32).collect();
-                                }
+                        if let Some(c) = cur.as_mut()
+                            && in_bda
+                            && (c.level == 1 || c.level == 2)
+                            && kind != 0
+                        {
+                            if unsupported {
+                                return Err("numpress-compressed data is not supported".into());
+                            }
+                            let mut raw = b64(&bin);
+                            if zlib {
+                                raw = inflate::zlib_decompress(&raw)?;
+                            }
+                            let vals: Vec<f64> = if is64 {
+                                raw.as_chunks::<8>()
+                                    .0
+                                    .iter()
+                                    .map(|b| {
+                                        f64::from_le_bytes([
+                                            b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+                                        ])
+                                    })
+                                    .collect()
+                            } else {
+                                raw.as_chunks::<4>()
+                                    .0
+                                    .iter()
+                                    .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f64)
+                                    .collect()
+                            };
+                            if kind == 1 {
+                                c.mz = vals;
+                            } else {
+                                c.inten = vals.into_iter().map(|v| v as f32).collect();
                             }
                         }
                     }
@@ -163,13 +167,13 @@ pub fn parse_bytes(name: &str, bytes: &[u8]) -> Result<MzData, String> {
                     "spectrum" => {
                         if let Some(c) = cur.take() {
                             let level = c.level;
-                            if level == 1 || level == 2 {
-                                if let Some(sp) = finish(c) {
-                                    if level == 1 {
-                                        ms1.push(sp);
-                                    } else {
-                                        spectra.push(sp);
-                                    }
+                            if (level == 1 || level == 2)
+                                && let Some(sp) = finish(c)
+                            {
+                                if level == 1 {
+                                    ms1.push(sp);
+                                } else {
+                                    spectra.push(sp);
                                 }
                             }
                         }

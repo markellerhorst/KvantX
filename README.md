@@ -32,7 +32,7 @@ or **concentrations from standard curves** measured in the same project. Integra
 - Undo / redo, versioned `.kvantx` projects (see `docs/PROJECT_FORMAT.md`) that record input hashes, settings, manual changes with reasons and an audit anchor, and can embed the raw files
 
 ## Build
-Requirements: [Rust](https://rustup.rs) 1.85 or newer (edition 2024). On Windows the *Visual Studio Build Tools* ("Desktop development with C++"); on macOS the Xcode command-line tools.
+Requirements: [Rust](https://rustup.rs) 1.95 or newer (edition 2024), as required by the GUI libraries. On Windows the *Visual Studio Build Tools* ("Desktop development with C++"); on macOS the Xcode command-line tools.
 
 ```powershell
 git clone https://github.com/markellerhorst/KvantX

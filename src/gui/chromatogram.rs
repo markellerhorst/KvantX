@@ -70,7 +70,7 @@ impl App {
             let plot_style = enlarge_plot_fonts(ui);
             let mut plot = rtplot!(
                 Plot::new("xic")
-                    .height((self.panel_height - 200.0).max(160.0))
+                    .height((ui.available_height() - 85.0).max(1.0))
                     .allow_drag(false)
                     .allow_boxed_zoom(false)
                     .allow_scroll(!alt)
@@ -87,33 +87,35 @@ impl App {
             }
             let pr = plot.show(ui, |pu| {
                 draw_series!(pu, &series, hover, scan_of, capturing);
-                if self.layout.spectrum && !capturing {
-                    if let Some((file, rt)) =
+                if self.layout.spectrum
+                    && !capturing
+                    && let Some((file, rt)) =
                         self.spectrum_marker(hover.as_ref().map(|h| (h.file, h.rt)))
-                    {
-                        if file == s {
-                            pu.vline(
-                                VLine::new(rt)
-                                    .color(Color32::from_rgb(0, 170, 235))
-                                    .name("Displayed MS2"),
-                            );
-                        }
-                    }
+                    && file == s
+                {
+                    pu.vline(
+                        VLine::new("Displayed MS2", rt)
+                            .color(Color32::from_rgb(0, 170, 235))
+                            .name("Displayed MS2"),
+                    );
                 }
                 if c.found && !norm {
                     pu.polygon(
-                        Polygon::new(PlotPoints::from(integration::shade(
-                            &sm.xics[a][0],
-                            c.start,
-                            c.end,
-                        )))
+                        Polygon::new(
+                            "",
+                            PlotPoints::from(integration::shade(&sm.xics[a][0], c.start, c.end)),
+                        )
                         .fill_color(Color32::from_rgba_unmultiplied(31, 119, 180, 60))
                         .name("integrated"),
                     );
                 }
                 if c.found {
-                    pu.vline(VLine::new(c.start).color(Color32::DARK_GREEN));
-                    pu.vline(VLine::new(c.end).color(Color32::DARK_RED));
+                    pu.vline(
+                        VLine::new("start", c.start)
+                            .color(Color32::DARK_GREEN)
+                            .name(""),
+                    );
+                    pu.vline(VLine::new("end", c.end).color(Color32::DARK_RED).name(""));
                 }
                 let r = pu.response().clone();
                 let bnd = pu.plot_bounds();
@@ -131,15 +133,15 @@ impl App {
                     if r.drag_started_by(PointerButton::Primary) {
                         grab = near;
                     }
-                    if r.dragged_by(PointerButton::Primary) {
-                        if let Some(boundary) = grab {
-                            let (mut st, mut en) = (c.start, c.end);
-                            match boundary {
-                                Boundary::Start => st = p.x.min(en - 1e-4),
-                                Boundary::End => en = p.x.max(st + 1e-4),
-                            }
-                            edit = Some((st, en));
+                    if r.dragged_by(PointerButton::Primary)
+                        && let Some(boundary) = grab
+                    {
+                        let (mut st, mut en) = (c.start, c.end);
+                        match boundary {
+                            Boundary::Start => st = p.x.min(en - 1e-4),
+                            Boundary::End => en = p.x.max(st + 1e-4),
                         }
+                        edit = Some((st, en));
                     }
                 }
                 let _ = zoom_pan!(pu, r, zoom_c, grab.is_some());
@@ -286,15 +288,15 @@ impl App {
         if reason_done {
             self.set_reason(s, a);
         }
-        if let Some(cell) = self.samples.get(s).and_then(|sm| sm.cells.get(a)) {
-            if cell.manual {
-                let note = if cell.reason.is_empty() {
-                    "Manual boundaries (no reason recorded)".to_string()
-                } else {
-                    format!("Manual boundaries. Reason: {}", cell.reason)
-                };
-                ui.weak(note);
-            }
+        if let Some(cell) = self.samples.get(s).and_then(|sm| sm.cells.get(a))
+            && cell.manual
+        {
+            let note = if cell.reason.is_empty() {
+                "Manual boundaries (no reason recorded)".to_string()
+            } else {
+                format!("Manual boundaries. Reason: {}", cell.reason)
+            };
+            ui.weak(note);
         }
         if changed && st < en {
             self.apply_edit(s, a, st, en);
@@ -512,7 +514,15 @@ impl App {
             let plot_style = enlarge_plot_fonts(ui);
             let mut plot = rtplot!(
                 Plot::new(id)
-                    .height((self.panel_height - 60.0).max(160.0))
+                    .height(
+                        (ui.available_height()
+                            - if matches!(self.view, View::Tic | View::Bpc) {
+                                40.0
+                            } else {
+                                85.0
+                            })
+                        .max(1.0)
+                    )
                     .allow_drag(false)
                     .allow_boxed_zoom(false)
                     .allow_scroll(!alt)
@@ -529,21 +539,20 @@ impl App {
             }
             let pr = plot.show(ui, |pu| {
                 draw_series!(pu, &series, hover, scan_of, capturing);
-                if self.layout.spectrum && !capturing {
-                    if let Some((file, rt)) =
+                if self.layout.spectrum
+                    && !capturing
+                    && let Some((file, rt)) =
                         self.spectrum_marker(hover.as_ref().map(|h| (h.file, h.rt)))
-                    {
-                        if series.iter().any(|s| s.file == file) {
-                            pu.vline(
-                                VLine::new(rt)
-                                    .color(Color32::from_rgb(0, 170, 235))
-                                    .name("Displayed MS2"),
-                            );
-                        }
-                    }
+                    && series.iter().any(|s| s.file == file)
+                {
+                    pu.vline(
+                        VLine::new("Displayed MS2", rt)
+                            .color(Color32::from_rgb(0, 170, 235))
+                            .name("Displayed MS2"),
+                    );
                 }
                 if let Some(h) = rt_hint {
-                    pu.vline(VLine::new(h).color(Color32::GRAY).name("expected RT"));
+                    pu.vline(VLine::new("expected RT", h).color(Color32::GRAY));
                 }
                 let r = pu.response().clone();
                 let _ = zoom_pan!(pu, r, zoom_c, false);
@@ -784,10 +793,8 @@ impl App {
             self.add_quick_target();
         }
         let shift_above = matches!(self.view, View::Tic | View::Bpc);
-        if shift_above {
-            if let Some(s) = cur {
-                self.ui_shift(ui, s);
-            }
+        if shift_above && let Some(s) = cur {
+            self.ui_shift(ui, s);
         }
         let needs_cur = self.view == View::Xic && self.scope != Scope::Files;
         if self.view == View::Xic && self.analytes.is_empty() {
@@ -801,10 +808,8 @@ impl App {
         } else {
             self.ui_overlay(ui, cur);
         }
-        if !shift_above {
-            if let Some(s) = cur {
-                self.ui_shift(ui, s);
-            }
+        if !shift_above && let Some(s) = cur {
+            self.ui_shift(ui, s);
         }
     }
 }

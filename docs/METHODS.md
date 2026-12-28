@@ -5,6 +5,10 @@ This page states what the code does, its assumptions and limits. It is not a val
 ## Extracted-ion chromatograms (`analysis::xic`)
 For every scan the intensities of the peaks inside the inclusive mass window around the target m/z are summed. The window is `ppm * m/z * 1e-6` or a fixed number of Da. A scan without a peak in the window gives intensity 0. The checked extraction API accepts unsorted masses, sums duplicate entries, and rejects mismatched arrays and non-finite values. It uses compensated summation and scans all entries. The compatibility API returns a NaN trace point on invalid input.
 
+Chromatogram lines are drawn without high-resolution band aggregation so steep
+changes retain their original line segments. MS2 spectra are displayed as
+unfilled stick peaks. These display settings do not change extraction or integration.
+
 ## Precursor-aware MS2 extraction
 - **What the file records.** mzML gives the selected-ion m/z (MS:1000744) or, if that is missing, the isolation-window target (MS:1000827), and optionally the offsets of the window (MS:1000828, MS:1000829). The offsets are read when both are present.
 - **The rule.** A scan belongs to a target when the target precursor lies inside the isolation window around the recorded precursor. Without recorded offsets the window is the recorded precursor +- *precursor window* (setting, default 0.5 Da).

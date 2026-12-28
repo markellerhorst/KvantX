@@ -6,13 +6,26 @@ macro_rules! sciplot {
         $p.x_axis_formatter(|m, _| fmt::sci(m.value))
             .y_axis_formatter(|m, _| fmt::sci3(m.value))
             .y_axis_min_width(85.0)
-            .label_formatter(|name, v| {
+            .label_formatter(|hover| {
+                let (name, v) = match *hover {
+                    egui_plot::HoverPosition::NearDataPoint {
+                        plot_name,
+                        position,
+                        ..
+                    } => (plot_name, position),
+                    egui_plot::HoverPosition::Elsewhere { position } => ("", position),
+                };
                 let head = if name.is_empty() {
                     String::new()
                 } else {
                     format!("{}\n", name)
                 };
-                format!("{}x = {}\ny = {}", head, fmt::sci(v.x), fmt::sci(v.y))
+                Some(format!(
+                    "{}x = {}\ny = {}",
+                    head,
+                    fmt::sci(v.x),
+                    fmt::sci(v.y)
+                ))
             })
     };
 }
@@ -74,8 +87,8 @@ macro_rules! draw_series {
     ($pu:ident, $series:expr, $hover:ident, $scan_of:ident, $cap:expr) => {{
         for s in $series.iter() {
             let d: Vec<[f64; 2]> = s.data.iter().map(|p| [p[0], p[1] * s.scale]).collect();
-            let mut l = Line::new(PlotPoints::from(d))
-                .name(s.name.clone())
+            let mut l = Line::new(s.name.clone(), PlotPoints::from(d))
+                .allow_band(false)
                 .color(pal(s.ci));
             if s.cur {
                 l = l.width(2.5_f32);
@@ -108,12 +121,13 @@ macro_rules! draw_series {
                 pct
             );
             $pu.points(
-                Points::new(vec![[h.rt, h.y * h.scale]])
+                Points::new("", vec![[h.rt, h.y * h.scale]])
                     .radius(5.0_f32)
                     .color(Color32::WHITE),
             );
             $pu.text(
                 Text::new(
+                    "",
                     PlotPoint::new(h.rt, h.y * h.scale),
                     RichText::new(txt)
                         .color(Color32::WHITE)
@@ -143,7 +157,7 @@ macro_rules! zoom_pan {
                 .map(|p| plotting::in_view(&p, &$pu.plot_bounds()))
                 .unwrap_or(false);
         if alt && inside {
-            let raw = $r.ctx.input(|i| i.raw_scroll_delta);
+            let raw = $r.ctx.input(|i| i.smooth_scroll_delta());
             let d = (if raw.y != 0.0 { raw.y } else { raw.x }) as f64;
             if d != 0.0 {
                 if let Some(p) = $pu.pointer_coordinate() {
@@ -184,12 +198,10 @@ macro_rules! zoom_pan {
                     let (x0, x1) = (s0[0].min(cp[0]), s0[0].max(cp[0]));
                     let (y0, y1) = (s0[1].min(cp[1]), s0[1].max(cp[1]));
                     $pu.polygon(
-                        Polygon::new(PlotPoints::from(vec![
-                            [x0, y0],
-                            [x1, y0],
-                            [x1, y1],
-                            [x0, y1],
-                        ]))
+                        Polygon::new(
+                            "",
+                            PlotPoints::from(vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]),
+                        )
                         .fill_color(Color32::from_rgba_unmultiplied(100, 150, 255, 45))
                         .stroke(egui::Stroke::new(1.5_f32, Color32::from_rgb(100, 150, 255))),
                     );
@@ -215,18 +227,18 @@ macro_rules! export_menu {
         $resp.context_menu(|ui| {
             if ui.button("Reset zoom").clicked() {
                 $out = Some(ExportKind::Reset);
-                ui.close_menu();
+                ui.close();
             }
             ui.weak("drag a box = zoom · Shift/middle-drag = pan");
             ui.weak("Alt+wheel = scale y · Shift+Alt+wheel = scale x");
             ui.separator();
             if ui.button(format!("Save {} as PNG…", $what)).clicked() {
                 $out = Some(ExportKind::Png);
-                ui.close_menu();
+                ui.close();
             }
             if ui.button(format!("Save {} as SVG…", $what)).clicked() {
                 $out = Some(ExportKind::Svg);
-                ui.close_menu();
+                ui.close();
             }
             ui.separator();
             for (i, n) in $names.iter().enumerate().take(20) {
@@ -235,7 +247,7 @@ macro_rules! export_menu {
                     .clicked()
                 {
                     $out = Some(ExportKind::Csv(i));
-                    ui.close_menu();
+                    ui.close();
                 }
             }
         })

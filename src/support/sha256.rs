@@ -88,12 +88,13 @@ impl Sha256 {
                 block(&mut self.h, &b);
             }
         }
-        let mut ch = d.chunks_exact(64);
-        for c in &mut ch {
+        let (chunks, rem) = d.as_chunks::<64>();
+        for c in chunks {
             block(&mut self.h, c);
         }
-        self.buf.extend_from_slice(ch.remainder());
+        self.buf.extend_from_slice(rem);
     }
+
     /// Finishes the hash and returns it as 64 lowercase hex digits.
     pub fn finish_hex(mut self) -> String {
         let bits = self.len * 8;
@@ -103,7 +104,7 @@ impl Sha256 {
         }
         self.buf.extend_from_slice(&bits.to_be_bytes());
         let b = std::mem::take(&mut self.buf);
-        for c in b.chunks_exact(64) {
+        for c in b.as_chunks::<64>().0 {
             block(&mut self.h, c);
         }
         self.h.iter().map(|x| format!("{:08x}", x)).collect()

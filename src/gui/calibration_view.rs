@@ -234,15 +234,15 @@ impl App {
                 plot = plot.reset();
             }
             let pr = plot.show(&mut cols[1], |pu| {
-                pu.points(Points::new(inc_pts).radius(4.0_f32).name("used"));
+                pu.points(Points::new("used", inc_pts).radius(4.0_f32));
                 pu.points(
-                    Points::new(exc_pts)
+                    Points::new("excluded", exc_pts)
                         .radius(4.0_f32)
                         .color(Color32::GRAY)
                         .name("excluded"),
                 );
                 if let Some(lp) = &line_pts {
-                    pu.line(Line::new(PlotPoints::from(lp.clone())).name("fit"));
+                    pu.line(Line::new("fit", PlotPoints::from(lp.clone())).allow_band(false));
                 }
             });
             plot_x_label(&mut cols[1], &format!("Concentration ({units})"));
@@ -341,7 +341,7 @@ impl App {
                     })
                     .collect();
                 let plot_style = enlarge_plot_fonts(ui);
-                let reset_id = egui::Id::new("reset_cal_residuals");
+                let reset_id = egui::Id::unique("reset_cal_residuals");
                 let reset = ui
                     .ctx()
                     .data_mut(|d| d.remove_temp::<bool>(reset_id).unwrap_or(false));
@@ -355,7 +355,7 @@ impl App {
                 }
                 let pr = plot.show(ui, |plot| {
                     plot.points(
-                        Points::new(points.clone())
+                        Points::new("residuals", points.clone())
                             .name("residuals")
                             .radius(4.0_f32),
                     );

@@ -697,17 +697,17 @@ impl App {
 
     /// Which MS2 scan the spectrum panel shows: hovered > pinned > apex of the selected target in the current file.
     pub fn spectrum_pick(&self) -> Option<(usize, usize, &'static str)> {
-        if self.follow_hover {
-            if let Some((f, rt)) = self.hover {
-                if let Some(i) = self.nearest_ms2(f, rt) {
-                    return Some((f, i, "hovered"));
-                }
-            }
+        if self.follow_hover
+            && let Some((f, rt)) = self.hover
+            && let Some(i) = self.nearest_ms2(f, rt)
+        {
+            return Some((f, i, "hovered"));
         }
-        if let Some((f, i)) = self.pinned_scan {
-            if f < self.samples.len() && i < self.samples[f].data.spectra.len() {
-                return Some((f, i, "pinned"));
-            }
+        if let Some((f, i)) = self.pinned_scan
+            && f < self.samples.len()
+            && i < self.samples[f].data.spectra.len()
+        {
+            return Some((f, i, "pinned"));
         }
         let s = self.cur()?;
         if self.sel_a < self.analytes.len() {

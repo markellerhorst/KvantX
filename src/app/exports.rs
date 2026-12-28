@@ -132,10 +132,10 @@ impl App {
             .dialog()
             .set_title("Select analysis output file")
             .add_filter("CSV", &["csv"]);
-        if let Some(dir) = current.parent() {
-            if dir.is_dir() {
-                d = d.set_directory(dir);
-            }
+        if let Some(dir) = current.parent()
+            && dir.is_dir()
+        {
+            d = d.set_directory(dir);
         }
         d = d.set_file_name(
             current
@@ -216,7 +216,7 @@ impl App {
     /// Crops the window screenshot to the plot rectangle and writes it as PNG.
     pub(crate) fn save_png(&mut self, ctx: &egui::Context, img: &egui::ColorImage, cap: Capture) {
         let ppp = ctx.pixels_per_point();
-        let (iw, ih) = (img.size[0], img.size[1]);
+        let (iw, ih) = (img.resolution()[0], img.resolution()[1]);
         let px = |v: f32, max: usize| ((v * ppp).round().max(0.0) as usize).min(max);
         let (x0, y0, x1, y1) = (
             px(cap.rect.min.x, iw),
@@ -231,7 +231,7 @@ impl App {
         let mut rgb = Vec::with_capacity((x1 - x0) * (y1 - y0) * 3);
         for y in y0..y1 {
             for x in x0..x1 {
-                let p = img.pixels[y * iw + x];
+                let p = img.pixels()[y * iw + x];
                 rgb.extend_from_slice(&[p.r(), p.g(), p.b()]);
             }
         }

@@ -3,15 +3,21 @@
 use crate::app::state::{App, Msg, Tab};
 use crate::formats::project::RawSource;
 use eframe::egui;
-use std::sync::Arc;
 
 impl eframe::App for App {
     /// Draws one frame: processes messages of the background threads, shortcuts and screenshots, then
     /// lays out the menu, the toolbar, the active workspace and the windows.
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let context = root.ctx().clone();
+        let ctx = &context;
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Loaded(d, info) => self.add_sample(*d, info),
+                Msg::Screenshot(image) => {
+                    if let Some(cap) = self.capture.take() {
+                        self.save_png(ctx, &image, cap);
+                    }
+                }
                 Msg::Err(e) => self.status = format!("Load failed: {}", e),
                 Msg::Finished => self.loading = self.loading.saturating_sub(1),
                 Msg::ProjectSaved {
@@ -67,35 +73,26 @@ impl eframe::App for App {
                 }
             }
         }
-        if self.loading == 0 {
-            if let Some(p) = self.pending.take() {
-                self.finish_project(p);
-            }
+        if self.loading == 0
+            && let Some(p) = self.pending.take()
+        {
+            self.finish_project(p);
         }
         for f in ctx.input(|i| i.raw.dropped_files.clone()) {
-            if let Some(p) = f.path {
-                self.load_path(ctx, &p.to_string_lossy());
-            }
+            self.load_path(ctx, &f.path().to_string_lossy());
         }
-        let shot: Option<Arc<egui::ColorImage>> = ctx.input(|i| {
-            i.events.iter().find_map(|e| match e {
-                egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                _ => None,
-            })
-        });
         match self.capture.as_ref().map(|c| (c.sent, c.frames)) {
-            Some((true, _)) => {
-                if let Some(img) = shot {
-                    if let Some(cap) = self.capture.take() {
-                        self.save_png(ctx, &img, cap);
-                    }
-                }
-            }
+            Some((true, _)) => {}
             Some((false, 0)) => {
                 if let Some(c) = self.capture.as_mut() {
                     c.sent = true;
                 }
-                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
+                let tx = self.tx.clone();
+                let repaint = ctx.clone();
+                ctx.request_screenshot(move |image| {
+                    let _ = tx.send(Msg::Screenshot(image));
+                    repaint.request_repaint();
+                });
                 ctx.request_repaint();
             }
             Some((false, _)) => {
@@ -129,18 +126,18 @@ impl eframe::App for App {
         }
         self.apply_theme(ctx);
 
-        egui::TopBottomPanel::top("menu").show(ctx, |ui| {
+        egui::Panel::top("menu").show(root, |ui| {
             self.menu(ui, ctx);
         });
-        egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
+        egui::Panel::top("toolbar").show(root, |ui| {
             self.ui_toolbar(ui);
         });
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+        egui::Panel::bottom("status").show(root, |ui| {
             self.ui_status(ui);
         });
         let previous_hover = self.hover;
         self.hover = None;
-        egui::CentralPanel::default().show(ctx, |ui| match self.tab {
+        egui::CentralPanel::default().show(root, |ui| match self.tab {
             Tab::Analyze => self.ui_analyze(ui),
             Tab::Calibration => self.ui_calibration_workspace(ui),
             Tab::Results => self.ui_matrix(ui),
