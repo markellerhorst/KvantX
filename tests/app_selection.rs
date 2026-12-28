@@ -122,6 +122,10 @@ fn selected_files_are_sorted_alphabetically_in_the_slots_they_occupy() {
     for n in [3, 1, 4, 2] {
         add(&mut a, n, 0.0, 1.0);
     }
+    // Arrange the list explicitly to exercise the manual selected-file sort.
+    let order = ["run3.raw", "run1.raw", "run4.raw", "run2.raw"];
+    a.samples
+        .sort_by_key(|s| order.iter().position(|&n| n == s.data.name).unwrap());
     for (i, s) in a.samples.iter_mut().enumerate() {
         s.show = i != 2;
     }
@@ -155,6 +159,21 @@ fn sorting_needs_at_least_two_selected_files_and_leaves_no_undo_step_otherwise()
     }
     let before = a.history_lens();
     a.sort_selected();
-    assert_eq!(a.samples[0].data.name, "run2.raw");
+    assert_eq!(a.samples[0].data.name, "run1.raw");
     assert_eq!(a.history_lens(), before);
+}
+
+#[test]
+fn each_import_sorts_the_entire_list_including_unselected_files() {
+    let mut a = app();
+    targets(&mut a);
+    for n in [3, 1] {
+        add(&mut a, n, 0.0, 1.0);
+    }
+    a.samples[1].show = false;
+    add(&mut a, 2, 0.0, 1.0);
+    let names: Vec<_> = a.samples.iter().map(|s| s.data.name.as_str()).collect();
+    assert_eq!(names, ["run1.raw", "run2.raw", "run3.raw"]);
+    assert!(!a.samples[2].show);
+    assert_eq!(a.samples[a.sel_s].data.name, "run2.raw");
 }

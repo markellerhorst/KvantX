@@ -51,6 +51,7 @@ impl App {
                 })
                 .collect(),
             audit: AuditAnchor { entries, head },
+            history: self.audit.recent.clone(),
         }
     }
 
@@ -143,12 +144,11 @@ impl App {
             }
         };
         self.push_undo("open project");
-        // The trail of the project takes over; what happened before stays in the old trail.
-        self.audit
-            .log("PROJECT_OPENING", &path.display().to_string());
-        let trail = paths::project_audit_file(path);
-        self.audit.open_trail(&trail.to_string_lossy());
-        let notes = Self::check_audit_anchor(&pf, &trail);
+        // The embedded history becomes the active history.
+        let history = pf.history.clone();
+        let user = self.audit.user.clone();
+        self.audit = audit::Audit::from_lines(history);
+        self.audit.user = user;
         let manifest_sha = pf
             .to_json()
             .map(|t| crate::support::sha256::sha256_hex(t.as_bytes()))
@@ -165,9 +165,6 @@ impl App {
                 offs.iter().filter(|o| o.is_some()).count()
             ),
         );
-        for note in &notes {
-            self.audit.log("PROJECT_AUDIT_CHECK", note);
-        }
         self.samples.clear();
         self.analytes = pf.analytes.clone();
         self.fits = vec![None; self.analytes.len()];
@@ -178,14 +175,12 @@ impl App {
         self.rows_dirty = true;
         self.project_path = Some(path.to_path_buf());
         if pf.samples.is_empty() {
-            let warnings: String = notes.iter().map(|n| format!("  ⚠ {n}")).collect();
-            self.status = format!("Opened project {}{}", path.display(), warnings);
+            self.status = format!("Opened project {}", path.display());
             return;
         }
         self.pending = Some(Pending {
             recs: pf.samples.clone(),
             mismatches: vec![],
-            notes,
         });
         let mut started = 0;
         for (rec, off) in pf.samples.iter().zip(offs.iter()) {
@@ -214,6 +209,7 @@ impl App {
                 .position(|r| r.path == s.src_path)
                 .unwrap_or(usize::MAX)
         });
+        self.sort_imported_files();
         let n = self.samples.len();
         self.fix_selection();
         for a in 0..self.analytes.len() {
@@ -234,18 +230,16 @@ impl App {
         if n < recs.len() {
             msg += "  ⚠ some files could not be re-imported (moved or converter missing)";
         }
-        for note in &p.notes {
-            msg += &format!("  ⚠ {note}");
-        }
         self.status = msg;
     }
 
     /// Clears the workspace; the step can be undone.
     pub(crate) fn new_project(&mut self) {
         self.push_undo("new project");
+        let user = self.audit.user.clone();
+        self.audit = audit::Audit::from_lines(vec![]);
+        self.audit.user = user;
         self.audit.log("PROJECT_NEW", "");
-        self.audit
-            .open_trail(&paths::session_audit_file().to_string_lossy());
         self.samples.clear();
         self.analytes.clear();
         self.fits.clear();
@@ -260,24 +254,6 @@ impl App {
     }
 
     // ---------------- preferences ----------------
-    /// Makes the audit trail of a freshly saved project the active one.
-    ///
-    /// The entries of the session (or of the project this one was saved from) are carried over;
-    /// the file of a finished session trail is deleted afterwards, so that no entry exists twice.
-    pub(crate) fn adopt_project_trail(&mut self, project: &Path) {
-        let trail = paths::project_audit_file(project)
-            .to_string_lossy()
-            .to_string();
-        if self.audit.path == trail {
-            return;
-        }
-        let was_session =
-            Path::new(&self.audit.path).parent() == Some(paths::audit_dir_path().as_path());
-        if let Err(e) = self.audit.move_to(&trail, was_session) {
-            self.status = format!("The audit trail of the project could not be written: {}", e);
-        }
-    }
-
     /// Opens the "New project" dialog, filled with the settings of the last session (or the
     /// defaults on the very first start). `welcome` is true on the first start, which also asks
     /// for the location of ThermoRawFileParser.
@@ -340,36 +316,5 @@ impl App {
         } else {
             self.new_project();
         }
-    }
-
-    /// Compares the audit trail next to a project with the anchor recorded in the project.
-    ///
-    /// Returns a message for every problem: the trail is missing, its hash chain is broken, it has
-    /// fewer entries than when the project was saved, or the entry at that position differs. A local
-    /// hash chain detects accidental damage and simple edits; it is not a signature.
-    pub fn check_audit_anchor(pf: &ProjectFile, trail: &Path) -> Vec<String> {
-        let mut notes = Vec::new();
-        if pf.audit.entries == 0 {
-            return notes;
-        }
-        let trail_text = trail.to_string_lossy().to_string();
-        match audit::verify(&trail_text) {
-            Err(e) => notes.push(format!("audit trail problem: {e}")),
-            Ok(n) if (n as u64) < pf.audit.entries => {
-                notes.push(
-                    "the audit trail has fewer entries than when the project was saved".into(),
-                );
-            }
-            Ok(_) => {
-                if audit::hash_at(&trail_text, pf.audit.entries as usize).as_deref()
-                    != Some(pf.audit.head.as_str())
-                {
-                    notes.push(
-                        "the audit trail does not match the state recorded in the project".into(),
-                    );
-                }
-            }
-        }
-        notes
     }
 }

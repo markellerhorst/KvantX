@@ -1,8 +1,7 @@
-# The `.kvantx` project format (schema 3)
+# The `.kvantx` project format (schema 4)
 
 A project is one file that stores the analysis state of KvantX and, optionally, copies of the original
-instrument files. KvantX writes schema 3 and reads schemas 1 and 2. Earlier schemas default to no blank subtraction, and schema 1 defaults to no internal-standard assignments. **Projects of earlier versions (`.quant`) are not
-supported.**
+instrument files. KvantX reads and writes schema 4 only. Earlier project schemas and `.quant` files are unsupported.
 
 ## Container
 
@@ -23,7 +22,7 @@ larger than 64 MiB or is not valid UTF-8 JSON, or that has trailing data.
 | Field | Type | Meaning |
 |---|---|---|
 | `format` | text | always `"kvantx-project"` |
-| `schema` | integer | schema version, here `3`. A larger value is refused with an explanation |
+| `schema` | integer | schema version, here `4`. Other schemas are refused |
 | `saved_by` | object | `application` (`"KvantX"`) and `version` of the program that wrote the file |
 | `saved_utc` | text | time of saving, ISO 8601, UTC |
 | `user` | text | user name at the time of saving |
@@ -31,6 +30,7 @@ larger than 64 MiB or is not valid UTF-8 JSON, or that has trailing data.
 | `targets` | list | per target: `name`, `rt_min`, `product_ions`, `precursor_mz`, `internal_standard_target` (zero-based target index or null), `internal_standard_min_area` (positive number or null) |
 | `samples` | list | the input files, see below |
 | `audit` | object | `entries` (number of audit-trail entries) and `head` (hash of the last one) when the project was saved |
+| `history` | list of text | Processing events in chronological order, including their chained hashes |
 
 Per sample:
 
@@ -49,7 +49,7 @@ Per cell: `target` (index into `targets`, unique per sample), `peak_found`, `man
 `start_min`, `end_min` (reversed windows are refused), `use_for_calibration`, `standard_conc` (0 = not a standard,
 never negative) and `manual_reason` (the reason given for the last manual change; empty if none).
 
-Unknown extra fields are ignored, so that a later version can add information within schema 1. A change that
+Unknown extra fields are ignored within schema 4. A change that
 could alter the meaning of existing fields raises `schema`.
 
 ## Validation and limits
@@ -66,8 +66,7 @@ written.
 - the identity of every input file (path, SHA-256, import route and conversion details),
 - the scientific settings, the targets and the integration boundaries of every target in every file,
 - the standard concentrations and the reason of every manual change,
-- an anchor to the audit trail: when a project is opened, KvantX verifies the hash chain of the trail next to
-  the project (`<project>.audit.log`) and checks that the entry at the recorded position has the recorded hash.
+- the processing history and its recorded head, stored directly in the manifest. No sidecar is written. The File menu and Audit trail window can export the current history as a plain-text `.log` file.
 
 ## Limits of this format
 

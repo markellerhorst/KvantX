@@ -18,6 +18,8 @@ impl App {
             {
                 self.export_results_dialog();
             }
+            ui.checkbox(&mut self.export_log, "Also export .log")
+                .on_hover_text("Save the processing history alongside the results CSV");
             let settings_open = self.layout.settings.open;
             if ui.selectable_label(settings_open, "Settings").clicked() {
                 self.layout.settings.open = !settings_open;

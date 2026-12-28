@@ -35,13 +35,12 @@ impl Default for App {
 impl App {
     /// Starts KvantX.
     ///
-    /// Creates the default folder, removes temporary files of an interrupted run and opens the audit
-    /// trail in the default folder.
+    /// Creates the default folder and removes temporary files of an interrupted run.
     pub fn new() -> App {
         paths::ensure_default_dir();
         paths::clean_temp();
         let first_run = !paths::settings_file().exists();
-        let mut app = App::new_with_audit(&paths::session_audit_file().to_string_lossy());
+        let mut app = App::new_in_memory();
         app.load_settings();
         app.load_last_layout();
         app.saved_settings = app.settings.clone();
@@ -52,17 +51,17 @@ impl App {
         app
     }
 
-    /// Creates the application with the audit trail in `audit_path` (tests use a private file).
-    pub fn new_with_audit(audit_path: &str) -> App {
+    /// Creates an application with an in-memory processing history.
+    pub fn new_in_memory() -> App {
         let (tx, rx) = mpsc::channel();
         App {
             settings: AnalysisSettings::default(),
             analytes: vec![], samples: vec![], fits: vec![], sel_s: 0, sel_a: 0, anchor: 0,
             reason: String::new(), settings_dirty: false,
-            out_path: String::new(), data_dir: None,
+            out_path: String::new(), data_dir: None, export_log: false,
             status: "Drop a .csv target table (optional) and Thermo .raw / mzML files onto the window, or use the File menu.".into(),
             show_credits: false, show_readme: false, show_about: false,
-            grab: None, editing: false, audit: Audit::new(audit_path), user_logged: "N/A".into(), tx, rx, loading: 0,
+            grab: None, editing: false, audit: Audit::from_lines(vec![]), user_logged: "N/A".into(), tx, rx, loading: 0,
             trfp_path: String::new(),
             view: View::Xic, scope: Scope::Ions, tab: Tab::Analyze, tic_level: 1, normalize: false, matrix_conc: true,
             align_ref: 0,
@@ -434,6 +433,25 @@ impl App {
         self.push_undo("sort files");
         let mut order = slots.clone();
         order.sort_by_key(|&i| self.samples[i].data.name.to_lowercase());
+        self.reorder_samples(&slots, &order);
+        self.audit
+            .log("FILES_SORTED", &format!("{} files", slots.len()));
+        self.status = format!("Sorted {} selected files alphabetically", slots.len());
+    }
+
+    /// Sorts the entire file list after an import, keeping selection and reference indices valid.
+    pub(crate) fn sort_imported_files(&mut self) {
+        let slots: Vec<usize> = (0..self.samples.len()).collect();
+        let mut order = slots.clone();
+        order.sort_by_cached_key(|&i| self.samples[i].data.name.to_lowercase());
+        self.reorder_samples(&slots, &order);
+    }
+
+    /// Moves samples from `order` into `slots` and remaps index-based state.
+    fn reorder_samples(&mut self, slots: &[usize], order: &[usize]) {
+        if self.samples.is_empty() {
+            return;
+        }
         // new_pos[old index] = index after sorting
         let mut new_pos: Vec<usize> = (0..self.samples.len()).collect();
         for (k, &old) in order.iter().enumerate() {
@@ -451,8 +469,5 @@ impl App {
         self.pinned_scan = None;
         self.spec_last = None;
         self.hover = None;
-        self.audit
-            .log("FILES_SORTED", &format!("{} files", slots.len()));
-        self.status = format!("Sorted {} selected files alphabetically", slots.len());
     }
 }

@@ -10,7 +10,6 @@ use kvantx::formats::project::{RawSource, SampleRec};
 use kvantx::formats::targets;
 use kvantx::support::testkit;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A fresh, empty temporary folder that is unique for this process and `name`.
 pub fn tmp_dir(name: &str) -> PathBuf {
@@ -34,17 +33,9 @@ pub fn sample_rec(path: &str) -> SampleRec {
     }
 }
 
-/// An application without a window. It does not read the user settings and writes its audit
-/// trail to a private temporary file.
+/// An application without a window or user settings.
 pub fn app() -> App {
-    static COUNTER: AtomicUsize = AtomicUsize::new(0);
-    let trail = std::env::temp_dir().join(format!(
-        "kvantx_test_audit_{}_{}.log",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::SeqCst)
-    ));
-    let _ = std::fs::remove_file(&trail);
-    let mut app = App::new_with_audit(&trail.to_string_lossy());
+    let mut app = App::new_in_memory();
     app.trfp_path.clear();
     // Existing analytical fixtures use the original curve and MS2 settings.
     app.settings.tol = 10.0;

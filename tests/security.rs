@@ -4,6 +4,7 @@ mod common;
 
 use common::{source_files, tmp_dir};
 use kvantx::analysis::alignment;
+use kvantx::domain::Analyte;
 use kvantx::formats::mzml;
 use kvantx::formats::project::{self, BlobSource, ProjectFile};
 use kvantx::formats::rawconv;
@@ -11,7 +12,6 @@ use kvantx::formats::svg;
 use kvantx::support::audit::{self, Audit};
 use kvantx::support::fmt;
 use kvantx::support::inflate;
-use kvantx::support::json;
 use kvantx::support::testkit;
 
 /// Packs `(value, number of bits)` fields into bytes, least significant bit first (as deflate does).
@@ -110,49 +110,29 @@ fn a_container_with_wrapping_or_absurd_lengths_is_rejected() {
 
 #[test]
 fn a_hostile_manifest_cannot_start_thousands_of_jobs() {
-    let target = || {
-        json::object(vec![
-            ("name", json::string("T")),
-            ("rt_min", json::Value::Null),
-            (
-                "product_ions",
-                json::Value::Array(vec![json::Value::Number(100.0)]),
-            ),
-            ("precursor_mz", json::Value::Null),
-        ])
+    let make_pf = |targets: usize| {
+        let analyte = Analyte {
+            name: "T".into(),
+            rt: None,
+            ions: vec![100.0],
+            precursor: None,
+            internal_standard: None,
+            internal_standard_min_area: None,
+        };
+        ProjectFile {
+            analytes: vec![analyte; targets],
+            ..Default::default()
+        }
     };
-    let manifest = |targets: usize| {
-        json::object(vec![
-            ("format", json::string("kvantx-project")),
-            ("schema", json::Value::Number(1.0)),
-            (
-                "saved_by",
-                json::object(vec![
-                    ("application", json::string("KvantX")),
-                    ("version", json::string("t")),
-                ]),
-            ),
-            ("saved_utc", json::string("")),
-            ("user", json::string("u")),
-            ("settings", json::Value::Object(vec![])),
-            (
-                "targets",
-                json::Value::Array((0..targets).map(|_| target()).collect()),
-            ),
-            ("samples", json::Value::Array(vec![])),
-            (
-                "audit",
-                json::object(vec![
-                    ("entries", json::Value::Number(0.0)),
-                    ("head", json::string("")),
-                ]),
-            ),
-        ])
-        .to_pretty_string()
-        .unwrap()
-    };
-    assert!(ProjectFile::from_json(&manifest(2000)).is_ok());
-    assert!(ProjectFile::from_json(&manifest(2001)).is_err());
+    let ok_json = make_pf(2000).to_json().unwrap();
+    assert!(ProjectFile::from_json(&ok_json).is_ok());
+
+    let too_many_json = ok_json.replacen(
+        "\"targets\": [",
+        "\"targets\": [{\"name\": \"T\", \"rt_min\": null, \"product_ions\": [100.0], \"precursor_mz\": null},",
+        1,
+    );
+    assert!(ProjectFile::from_json(&too_many_json).is_err());
 }
 
 #[test]

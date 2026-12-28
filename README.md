@@ -29,7 +29,8 @@ or **concentrations from standard curves** measured in the same project. Integra
 - Hover read-out, zoom box, panning, quick extracted-ion chromatogram for any m/z; export of figures (PNG, SVG) and data (CSV)
 - Calibration residuals can be saved from their right-click menu. The displayed MS2 scan is marked on the chromatogram, and the marker is omitted from figure exports.
 - Arrow keys navigate files or scans and repeat when held.
-- Undo / redo, versioned `.kvantx` projects (see `docs/PROJECT_FORMAT.md`) that record input hashes, settings, manual changes with reasons and an audit anchor, and can embed the raw files
+- Undo / redo, versioned `.kvantx` projects (see [Project format](docs/PROJECT_FORMAT.md)) that store input hashes, settings, manual changes with reasons and the processing history, and can embed the raw files
+- Results export as a UTF-8 CSV table with column headers. The checkbox beside Export also saves the processing history as a matching `.log` file, off by default. History can be exported separately from the File menu or Audit trail window.
 
 ## Releases
 
@@ -54,10 +55,12 @@ Thermo import is therefore **conversion-backed**, not native RAW parsing; mzML f
 
 ## How to use
 0. A dialog asks for the m/z window (default 5 ppm), the default saving folder, the integration method (default Savitzky-Golay based *Adaptive*), your user name and whether projects embed the raw files. It opens at the first start (with the location of ThermoRawFileParser) and for every new project; it is pre-filled from your last session.
-1. Drop a target table (`.csv`) and your `.raw` / `.mzML` files onto the window (an example is in `examples/target_table_example.csv`).
+1. Drop a target table (`.csv`) and your `.raw` / `.mzML` files onto the window (an example is in `examples/target_table_example.csv`). Imported files are sorted alphabetically, ignoring case. Adding more files sorts the entire list again.
 2. For concentrations, select standard-curve mode in Analysis settings. In **Calibration setup**, select files in the table with Ctrl/Shift and edit a target concentration cell to apply the value to the selection. Optionally assign internal standards or enable blank subtraction in Analysis settings.
 3. **Analyze** workspace: check the integrated peaks (drag the boundary lines if needed, give a reason), select the signal and peak method under *Settings → Analysis settings*.
-4. **Results** workspace or *Export*: areas and concentrations with flags. Save everything as a `.kvantx` project.
+4. **Results** workspace or *Export*: areas and concentrations with flags. Select **Also export .log** beside Export to write a log alongside the CSV. Save the project as `.kvantx` to retain the embedded history. Use *File → Export processing history (.log)* to export it separately.
+
+The results CSV uses comma separators, quoted text where needed, UTF-8 with a BOM and one header row. Settings and calibration parameters are included as columns. Spreadsheet installations configured for a different list separator may require selecting comma in their CSV import dialog.
 
 QC is a sample classification. QC files are processed like unknowns and are excluded from calibration fits. Dedicated QC acceptance rules and trend monitoring are not implemented.
 

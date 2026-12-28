@@ -3,9 +3,8 @@
 //! Every entry is a line `time|user|action|detail|hash`. The hash covers the hash of the previous
 //! line and the text of the line, so a later change of any line is detected by [`verify`].
 //!
-//! There is one trail per project file. Work that has not been saved to a project yet is recorded
-//! in the trail of the current session; saving the project moves these entries into the trail of
-//! the project (see [`Audit::move_to`]).
+//! The application keeps the trail in memory and stores it in the project manifest on save.
+//! A plain-text copy can be exported on request.
 //!
 //! The hash chain detects accidental damage and simple edits. It is not a signature: somebody
 //! who rewrites the whole file, including all hashes, cannot be detected.
@@ -72,6 +71,32 @@ pub struct Audit {
 }
 
 impl Audit {
+    /// Keeps the trail in memory until the project or an explicit log export is saved.
+    #[must_use]
+    pub fn from_lines(recent: Vec<String>) -> Self {
+        let last = recent
+            .last()
+            .and_then(|l| l.rsplit_once('|'))
+            .map(|(_, hash)| hash.to_string())
+            .unwrap_or_else(|| "GENESIS".into());
+        Self {
+            path: String::new(),
+            user: "N/A".into(),
+            last,
+            recent,
+        }
+    }
+
+    /// Plain-text representation for an explicit export.
+    #[must_use]
+    pub fn as_text(&self) -> String {
+        if self.recent.is_empty() {
+            String::new()
+        } else {
+            format!("{}\n", self.recent.join("\n"))
+        }
+    }
+
     /// Opens the trail in `path`, continuing its hash chain; the file is created with the first
     /// entry.
     pub fn new(path: &str) -> Audit {
@@ -109,16 +134,18 @@ impl Audit {
     fn append_body(&mut self, body: &str) {
         let hash = sha256::sha256_hex(format!("{}|{}", self.last, body).as_bytes());
         let line = format!("{}|{}", body, hash);
-        if let Some(dir) = Path::new(&self.path).parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let written = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)
-            .and_then(|mut f| writeln!(f, "{}", line));
-        if written.is_err() {
-            self.recent.push("!! AUDIT WRITE FAILED !!".into());
+        if !self.path.is_empty() {
+            if let Some(dir) = Path::new(&self.path).parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let written = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&self.path)
+                .and_then(|mut f| writeln!(f, "{}", line));
+            if written.is_err() {
+                self.recent.push("!! AUDIT WRITE FAILED !!".into());
+            }
         }
         self.last = hash;
         self.recent.push(line);
@@ -200,6 +227,11 @@ impl Audit {
 /// Returns a message with the line number of the first entry that does not match its hash.
 pub fn verify(path: &str) -> Result<usize, String> {
     let s = std::fs::read_to_string(path).map_err(|e| format!("{}: {}", path, e))?;
+    verify_text(&s)
+}
+
+/// Checks a trail supplied as plain text.
+pub fn verify_text(s: &str) -> Result<usize, String> {
     let mut last = "GENESIS".to_string();
     let mut n = 0;
     for (i, l) in s.lines().enumerate() {

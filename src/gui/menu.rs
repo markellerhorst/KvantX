@@ -63,6 +63,10 @@ impl App {
                     self.export_results_dialog();
                     ui.close();
                 }
+                if ui.button("Export processing history (.log)…").clicked() {
+                    self.export_history_dialog();
+                    ui.close();
+                }
                 ui.separator();
                 if ui.button("Exit").clicked() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -214,7 +218,7 @@ impl App {
                     ui.close();
                 }
                 if ui.button("Verify audit trail integrity").clicked() {
-                    self.status = match audit::verify(&self.audit.path) {
+                    self.status = match audit::verify_text(&self.audit.as_text()) {
                         Ok(n) => format!("Audit trail intact: {} entries, hash chain verified", n),
                         Err(e) => format!("AUDIT TRAIL PROBLEM: {}", e),
                     };

@@ -7,3 +7,6 @@ part of each implementation batch.
 
 Use GitHub-compatible Markdown math. Prefer built-in math commands such as
 `\mathrm{MAD}` and `\arg\max` over custom operator names.
+
+For each significant project change, bump the pre-1.0 version in `Cargo.toml`
+and keep it below `1.0.0`.

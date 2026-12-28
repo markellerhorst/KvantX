@@ -348,7 +348,10 @@ impl App {
             window.default_size([900.0, 400.0])
         };
         let shown = window.show(ctx, |ui| {
-            ui.weak(self.audit.path.clone());
+            ui.weak("Processing history is saved with the project.");
+            if ui.button("Export history as .log…").clicked() {
+                self.export_history_dialog();
+            }
             egui::ScrollArea::both()
                 .stick_to_bottom(true)
                 .show(ui, |ui| {
@@ -468,7 +471,7 @@ impl App {
                 if ui.button("Use default").clicked() { reset_dir = true; }
             });
             ui.weak(format!("Default when empty: {}", default_dir_text));
-            ui.weak("Settings, the audit trail and temporary files are always kept in the default folder; nothing else is written unless you save or export.");
+            ui.weak("Settings and temporary files are kept in the default folder. Processing history is saved with the project.");
         });
         let was_open = self.show_prefs;
         self.show_prefs = open;

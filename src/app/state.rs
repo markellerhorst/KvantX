@@ -262,7 +262,6 @@ pub(crate) struct Snapshot {
 pub(crate) struct Pending {
     pub(crate) recs: Vec<SampleRec>,
     pub(crate) mismatches: Vec<String>,
-    pub(crate) notes: Vec<String>,
 }
 
 /// Application state and user interface of KvantX.
@@ -283,6 +282,7 @@ pub struct App {
     pub reason: String,
     pub(crate) settings_dirty: bool,
     pub(crate) out_path: String,
+    pub(crate) export_log: bool,
     pub(crate) data_dir: Option<PathBuf>,
     /// Public for the integration tests, which drive the application without a window.
     pub status: String,

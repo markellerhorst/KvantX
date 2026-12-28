@@ -312,6 +312,9 @@ impl App {
         if !warnings.is_empty() {
             self.status += &format!("  ⚠ {}", warnings.join("; "));
         }
+        if !in_project {
+            self.sort_imported_files();
+        }
     }
 
     // ---------------- mzML import and quick XIC ----------------

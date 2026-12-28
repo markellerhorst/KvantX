@@ -43,7 +43,6 @@ impl eframe::App for App {
                                     }
                                 }
                             }
-                            self.adopt_project_trail(&path);
                             self.audit.log(
                                 "PROJECT_SAVED",
                                 &format!(

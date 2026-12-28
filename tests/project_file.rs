@@ -75,6 +75,7 @@ fn sample_project() -> ProjectFile {
             entries: 7,
             head: "f".repeat(64),
         },
+        history: vec![],
     }
 }
 
@@ -141,6 +142,9 @@ fn a_newer_schema_is_refused_and_explained() {
 
 #[test]
 fn a_wrong_format_or_schema_is_refused() {
+    assert!(
+        ProjectFile::from_json(&mutated(&["schema"], num((SCHEMA_VERSION - 1) as f64))).is_err()
+    );
     assert!(
         ProjectFile::from_json(&mutated(&["format"], json::string("something-else")))
             .unwrap_err()

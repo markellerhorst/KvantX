@@ -1,4 +1,4 @@
-//! The `.kvantx` project file (schema 3, described in `docs/PROJECT_FORMAT.md`).
+//! The `.kvantx` project file (schema 4, described in `docs/PROJECT_FORMAT.md`).
 //!
 //! A project is one container file: `[8 bytes magic][u64 length of the manifest][manifest][for every
 //! embedded sample: u64 length + the original bytes]`. The manifest is UTF-8 JSON with an explicit
@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 pub const FORMAT_NAME: &str = "kvantx-project";
 
 /// Schema version this program writes and reads.
-pub const SCHEMA_VERSION: u64 = 3;
+pub const SCHEMA_VERSION: u64 = 4;
 
 /// Largest manifest that is read (64 MiB); real projects need a few kilobytes.
 const MAX_TEXT_BYTES: u64 = 64 << 20;
@@ -119,6 +119,8 @@ pub struct ProjectFile {
     pub samples: Vec<SampleRec>,
     /// Anchor to the audit trail.
     pub audit: AuditAnchor,
+    /// Complete processing history, oldest first.
+    pub history: Vec<String>,
 }
 
 /// A setting as JSON: `true`/`false` and numbers whose text is reproduced exactly become typed values.
@@ -273,6 +275,10 @@ impl ProjectFile {
             ("targets", Value::Array(targets.collect())),
             ("samples", Value::Array(samples.collect())),
             (
+                "history",
+                Value::Array(self.history.iter().map(|s| json::string(s)).collect()),
+            ),
+            (
                 "audit",
                 json::object(vec![
                     ("entries", n(self.audit.entries as f64)),
@@ -320,8 +326,10 @@ impl ProjectFile {
                 "this project uses schema {schema}, written by a newer KvantX; this version reads schema {SCHEMA_VERSION}"
             ));
         }
-        if schema < 1 {
-            return Err("invalid schema version 0".into());
+        if schema != SCHEMA_VERSION {
+            return Err(format!(
+                "unsupported project schema {schema}; this version requires {SCHEMA_VERSION}"
+            ));
         }
         let saved_by = field(&root, "saved_by", "manifest")?;
         let mut pf = ProjectFile {
@@ -507,6 +515,14 @@ impl ProjectFile {
             .as_u64()
             .ok_or("audit: \"entries\" must be a non-negative integer")?;
         pf.audit = AuditAnchor { entries, head };
+        let lines = list(&root, "history", "manifest", 1_000_000)?;
+        for line in lines {
+            let text = line.as_str().ok_or("history entries must be text")?;
+            if text.chars().count() > MAX_DETAIL || text.contains(['\n', '\r']) {
+                return Err("invalid history entry".into());
+            }
+            pf.history.push(text.to_string());
+        }
         Ok(pf)
     }
 }
