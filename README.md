@@ -16,7 +16,9 @@ or **concentrations from standard curves** measured in the same project. Integra
 > but is **not validated or certified** for GxP / 21 CFR Part 11 use.
 
 ## Features
-![KvantX screenshot](img/app_screenshot.png)
+![KvantX screenshot analyze pane](img/app_screenshot_analyze.png)
+![KvantX screenshot calibration pane](img/app_screenshot_calibration.png)
+![KvantX screenshot results pane](img/app_screenshot_results.png)
 
 - Import of `.raw` (through ThermoRawFileParser) and **mzML**; data stays in memory
 - Several targets per project, each with its own standard curve; replicates, per-point exclusion, areas-only mode, results matrix
@@ -85,7 +87,7 @@ The quantifier is the first product ion (or the precursor); the other ions are q
 
 **2. Peak finding** (choose under *Settings → Analysis settings*; one peak per target and file).
 
-*Legacy.* The apex $i^{*}=\arg\max_i I_i$ is searched within $t_{\mathrm{RT}}\pm w$ (in the whole run if the RT is `n/a`). The boundaries are the first points on each side where $I<0.05\,I_{i^{*}}$ or where the signal rises on two consecutive points.
+*Legacy.* The apex $`i^{*}=\arg\max_i I_i`$ is searched within $`t_{\mathrm{RT}}\pm w`$ (in the whole run if the RT is `n/a`). The boundaries are the first points on each side where $`I<0.05\,I_{i^{*}}`$ or where the signal rises on two consecutive points.
 
 *Adaptive* (Savitzky-Golay, noise and derivative based). With intensities $y_i$ and the sampling interval $\Delta t$:
 
