@@ -8,8 +8,8 @@ use crate::formats::csv;
 use crate::formats::svg::{SvgLabel, SvgPlot, SvgSeries, SvgVLine};
 use crate::gui::plotting;
 use crate::support::fmt;
-use eframe::egui::{self, Color32, PointerButton, RichText};
-use egui_plot::{Line, Plot, PlotBounds, PlotPoint, PlotPoints, Points, Polygon, Text, VLine};
+use eframe::egui::{self, Color32, RichText};
+use egui_plot::{Line, Plot, PlotPoint, PlotPoints, Points, Text, VLine};
 
 impl App {
     /// Second graph: MS2 spectrum (stems; target product ions highlighted). The cursor snaps to the nearest peak.
@@ -19,7 +19,7 @@ impl App {
             ui.checkbox(&mut self.follow_hover, "follow chromatogram hover");
             ui.checkbox(&mut self.spec_autofit, "auto-fit when the scan changes");
             if self.pinned_scan.is_some() && ui.button("Unpin scan").clicked() { self.pinned_scan = None; }
-            ui.weak("drag a box = zoom · Shift/middle-drag = pan · Alt+wheel = scale y · Shift+Alt+wheel = scale x · right-click = reset zoom / save");
+            ui.weak("Drag down-right = zoom · up-left = reset · wheel = zoom · wheel on axis = scroll · Shift+wheel on axis = zoom");
         });
         let (f, i, why) = match self.spectrum_pick() {
             Some(x) => x,
@@ -33,9 +33,7 @@ impl App {
         // the view is re-fitted when the scan changes (if "auto-fit" is on) or when "Reset zoom" was chosen; otherwise a zoom window stays
         let reset_now = std::mem::take(&mut self.reset_spec)
             || (self.spec_autofit && self.spec_last != Some((f, i)));
-        let alt = ui.input(|i| i.modifiers.alt);
         self.spec_last = Some((f, i));
-        let mut zoom_s = self.zoom_spec;
         let mut zoomed_spec = false;
         let mut reset_req = false;
         {
@@ -104,7 +102,8 @@ impl App {
                     .height((ui.available_height() - 36.0).max(100.0))
                     .allow_drag(false)
                     .allow_boxed_zoom(false)
-                    .allow_scroll(!alt)
+                    .allow_scroll(false)
+                    .allow_zoom(false)
                     .y_axis_label(if norm {
                         "Intensity (% of maximum)"
                     } else {
@@ -195,8 +194,7 @@ impl App {
                         );
                     }
                 }
-                let r = pu.response().clone();
-                if zoom_pan!(pu, r, zoom_s, false) {
+                if plotting::navigate(pu, false) {
                     zoomed_spec = true;
                 }
             });
@@ -292,7 +290,6 @@ impl App {
         if let Some((k, plot, rect, stem)) = export_req {
             self.do_export(k, plot, rect, &stem);
         }
-        self.zoom_spec = zoom_s;
         if zoomed_spec {
             self.spec_autofit = false;
         }

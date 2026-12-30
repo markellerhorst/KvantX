@@ -9,6 +9,195 @@ pub use crate::domain::types::Boundary;
 use crate::support::fmt;
 use egui_plot::{PlotBounds, PlotPoint};
 
+/// Shared plot navigation. Drag state is scoped to the individual plot ID.
+pub(crate) fn navigate(plot: &mut egui_plot::PlotUi<'_>, blocked: bool) -> bool {
+    use eframe::egui::{self, PointerButton};
+    use egui_plot::{PlotPoints, Polygon};
+
+    let response = plot.response().clone();
+    let ctx = response.ctx.clone();
+    let id = response.id.with("rectangle_start");
+    let frame = *plot.transform().frame();
+    let (pointer, origin, scroll, shift, dt) = ctx.input(|i| {
+        (
+            i.pointer.latest_pos(),
+            i.pointer.press_origin(),
+            i.smooth_scroll_delta(),
+            i.modifiers.shift,
+            i.stable_dt,
+        )
+    });
+    let bounds = plot.plot_bounds();
+    let (lo, hi) = (bounds.min(), bounds.max());
+    let (xw, yw) = (hi[0] - lo[0], hi[1] - lo[1]);
+    let mut changed = false;
+    let axis_id = response.id.with("axis_drag");
+    let axis_at = |p: egui::Pos2| {
+        if p.x >= frame.left()
+            && p.x <= frame.right()
+            && p.y > frame.bottom()
+            && p.y < frame.bottom() + 40.0
+        {
+            Some(0_u8)
+        } else if p.y >= frame.top()
+            && p.y <= frame.bottom()
+            && p.x < frame.left()
+            && p.x > frame.left() - 100.0
+        {
+            Some(1_u8)
+        } else {
+            None
+        }
+    };
+    let (pressed, down, delta) = ctx.input(|i| {
+        (
+            i.pointer.button_pressed(PointerButton::Primary),
+            i.pointer.button_down(PointerButton::Primary),
+            i.pointer.delta(),
+        )
+    });
+    if pressed {
+        if let Some(axis) = pointer.and_then(axis_at) {
+            ctx.data_mut(|d| d.insert_temp(axis_id, axis));
+        } else {
+            ctx.data_mut(|d| d.remove::<u8>(axis_id));
+        }
+    }
+    let axis_drag = ctx.data(|d| d.get_temp::<u8>(axis_id));
+    if down
+        && !pressed
+        && let (Some(axis), Some(p)) = (axis_drag, pointer)
+    {
+        let pivot = plot.transform().value_from_position(frame.clamp(p));
+        let (mut x0, mut x1, mut y0, mut y1) = (lo[0], hi[0], lo[1], hi[1]);
+        if shift {
+            let movement = if axis == 0 { -delta.x } else { delta.y };
+            let factor = (f64::from(movement.clamp(-40.0, 40.0)) * 0.008).exp();
+            if axis == 0 {
+                (x0, x1) = scale_range(x0, x1, pivot.x, factor);
+            } else {
+                (y0, y1) = scale_range(y0, y1, pivot.y, factor);
+            }
+        } else if axis == 0 {
+            let movement = -f64::from(delta.x) * xw / f64::from(frame.width().max(1.0));
+            x0 += movement;
+            x1 += movement;
+        } else {
+            let movement = f64::from(delta.y) * yw / f64::from(frame.height().max(1.0));
+            y0 += movement;
+            y1 += movement;
+        }
+        if delta != egui::Vec2::ZERO
+            && [x0, x1, y0, y1].iter().all(|v| v.is_finite())
+            && x1 > x0
+            && y1 > y0
+        {
+            plot.set_plot_bounds(PlotBounds::from_min_max([x0, y0], [x1, y1]));
+            changed = true;
+        }
+    }
+    if !down {
+        ctx.data_mut(|d| d.remove::<u8>(axis_id));
+    }
+    let mut start = ctx.data(|d| d.get_temp::<[f64; 2]>(id));
+    if response.drag_started_by(PointerButton::Primary)
+        && !blocked
+        && !shift
+        && let Some(p) = origin.filter(|p| frame.contains(*p))
+    {
+        let v = plot.transform().value_from_position(p);
+        start = Some([v.x, v.y]);
+        ctx.data_mut(|d| d.insert_temp(id, [v.x, v.y]));
+    }
+    if let Some(p) = pointer {
+        if response.dragged_by(PointerButton::Primary) && start.is_some() && !blocked {
+            // Expand gradually at the edge while the pointer is outside the data frame.
+            let step = (f64::from(dt).min(0.05) * 0.45).exp();
+            let (mut x0, mut x1, mut y0, mut y1) = (lo[0], hi[0], lo[1], hi[1]);
+            if p.x < frame.left() {
+                x0 = x1 - xw * step;
+            }
+            if p.x > frame.right() {
+                x1 = x0 + xw * step;
+            }
+            if p.y < frame.top() {
+                y1 = y0 + yw * step;
+            }
+            if p.y > frame.bottom() {
+                y0 = y1 - yw * step;
+            }
+            if [x0, x1, y0, y1] != [lo[0], hi[0], lo[1], hi[1]] {
+                plot.set_plot_bounds(PlotBounds::from_min_max([x0, y0], [x1, y1]));
+                ctx.request_repaint();
+            }
+            if let Some([sx, sy]) = start {
+                let end = plot.transform().value_from_position(frame.clamp(p));
+                plot.polygon(
+                    Polygon::new(
+                        "",
+                        PlotPoints::from(vec![[sx, sy], [end.x, sy], [end.x, end.y], [sx, end.y]]),
+                    )
+                    .fill_color(egui::Color32::from_rgba_unmultiplied(100, 150, 255, 35))
+                    .stroke(egui::Stroke::new(1.0, egui::Color32::LIGHT_BLUE)),
+                );
+            }
+        } else if start.is_none()
+            && !ctx.input(|i| i.pointer.any_down())
+            && (scroll.x != 0.0 || scroll.y != 0.0)
+        {
+            let x_axis = axis_at(p) == Some(0);
+            let y_axis = axis_at(p) == Some(1);
+            let inside = frame.contains(p) && response.hovered();
+            if x_axis || y_axis || inside {
+                let d = if scroll.y != 0.0 { scroll.y } else { scroll.x } as f64;
+                let d = d.clamp(-40.0, 40.0);
+                let pivot = plot.transform().value_from_position(frame.clamp(p));
+                let (mut x0, mut x1, mut y0, mut y1) = (lo[0], hi[0], lo[1], hi[1]);
+                if inside || shift {
+                    let factor = (-d * 0.0008).exp();
+                    if inside || x_axis {
+                        (x0, x1) = scale_range(x0, x1, pivot.x, factor);
+                    }
+                    if inside || y_axis {
+                        (y0, y1) = scale_range(y0, y1, pivot.y, factor);
+                    }
+                } else if x_axis {
+                    let delta = -d * 0.0015 * xw;
+                    x0 += delta;
+                    x1 += delta;
+                } else if y_axis {
+                    let delta = -d * 0.0015 * yw;
+                    y0 += delta;
+                    y1 += delta;
+                }
+                if [x0, x1, y0, y1].iter().all(|v| v.is_finite()) && x1 > x0 && y1 > y0 {
+                    plot.set_plot_bounds(PlotBounds::from_min_max([x0, y0], [x1, y1]));
+                    changed = true;
+                }
+            }
+        }
+    }
+    if response.drag_stopped_by(PointerButton::Primary)
+        || (!ctx.input(|i| i.pointer.primary_down()) && start.is_some())
+    {
+        if let (Some([sx, sy]), Some(p)) = (start, pointer) {
+            let end = plot.transform().value_from_position(frame.clamp(p));
+            if end.x < sx && end.y > sy {
+                plot.set_auto_bounds(egui::Vec2b::new(true, true));
+                changed = true;
+            } else if end.x > sx
+                && end.y < sy
+                && let Some((lo, hi)) = zoom_box([sx, sy], [end.x, end.y], xw, yw)
+            {
+                plot.set_plot_bounds(PlotBounds::from_min_max(lo, hi));
+                changed = true;
+            }
+        }
+        ctx.data_mut(|d| d.remove::<[f64; 2]>(id));
+    }
+    changed
+}
+
 /// One trace of a chromatogram plot.
 pub struct Series {
     /// Legend text.

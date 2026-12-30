@@ -44,6 +44,9 @@ impl App {
                 } else {
                     None
                 };
+                let concentration = fit
+                    .filter(|_| c.found)
+                    .and_then(|f| f.estimate(response?.corrected));
                 let fields = vec![
                     csv::text_field(&sm.data.name),
                     sm.data.sha256.clone(),
@@ -60,7 +63,7 @@ impl App {
                     format!("{:.1}", c.areas[0]),
                     c.manual.to_string(),
                     csv::text_field(&ratios),
-                    self.conc_of(s, a)
+                    concentration
                         .map(|v| format!("{v:.4}"))
                         .unwrap_or_else(|| "n/a".into()),
                     csv::text_field(&self.flags(s, a)),

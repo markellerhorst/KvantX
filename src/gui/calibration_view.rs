@@ -6,6 +6,7 @@ use crate::gui::widgets::{
 use crate::app::state::{App, ExportKind, WEIGHTS};
 use crate::domain::types::{Kind, Mode};
 use crate::formats::svg::{SvgPlot, SvgSeries};
+use crate::gui::plotting;
 use crate::support::fmt;
 use eframe::egui::{self, Color32};
 use egui_plot::{Line, Plot, PlotPoints, Points};
@@ -242,6 +243,7 @@ impl App {
                 plot = plot.reset();
             }
             let pr = plot.show(&mut cols[1], |pu| {
+                plotting::navigate(pu, false);
                 pu.points(Points::new("used", inc_pts).radius(4.0_f32));
                 pu.points(
                     Points::new("excluded", exc_pts)
@@ -362,6 +364,7 @@ impl App {
                     plot = plot.reset();
                 }
                 let pr = plot.show(ui, |plot| {
+                    plotting::navigate(plot, false);
                     plot.points(
                         Points::new("residuals", points.clone())
                             .name("residuals")
@@ -473,7 +476,7 @@ impl App {
             if ui.button("Copy as TSV").clicked() {
                 let mut t = String::from("file\ttype");
                 for a in &self.analytes {
-                    t += &format!("\t{}", a.name);
+                    t += &format!("\t{}\t{} flags", a.name, a.name);
                 }
                 t.push('\n');
                 for s in 0..self.samples.len() {
@@ -487,7 +490,11 @@ impl App {
                         let v = match c {
                             Some(c) if c.found && c.areas[0] > 0.0 => {
                                 if use_conc {
-                                    self.conc_of(s, a)
+                                    self.fits
+                                        .get(a)
+                                        .copied()
+                                        .flatten()
+                                        .and_then(|f| f.estimate(self.response_of(s, a).ok()?))
                                 } else {
                                     Some(c.areas[0])
                                 }
@@ -498,13 +505,16 @@ impl App {
                             Some(v) => format!("\t{:.6e}", v),
                             None => "\tND".to_string(),
                         };
+                        t += &format!("\t{}", self.flags(s, a));
                     }
                     t.push('\n');
                 }
                 ui.ctx().copy_text(t);
                 self.status = "Results matrix copied to the clipboard (tab-separated)".into();
             }
-            ui.weak("yellow = flagged (see Flags in the chromatogram tab), ND = not detected");
+            ui.weak(
+                "yellow = flagged · ND = not detected · out-of-range estimates are extrapolated",
+            );
         });
         egui::ScrollArea::both().id_salt("matrix").show(ui, |ui| {
             egui::Grid::new("matrix").striped(true).show(ui, |ui| {
@@ -512,6 +522,7 @@ impl App {
                 ui.strong("Type");
                 for a in &self.analytes {
                     ui.strong(&a.name);
+                    ui.strong(format!("{} flags", a.name));
                 }
                 ui.end_row();
                 for s in 0..self.samples.len() {
@@ -521,7 +532,11 @@ impl App {
                         match self.samples[s].cells.get(a) {
                             Some(c) if c.found && c.areas[0] > 0.0 => {
                                 let v = if use_conc {
-                                    self.conc_of(s, a)
+                                    self.fits
+                                        .get(a)
+                                        .copied()
+                                        .flatten()
+                                        .and_then(|f| f.estimate(self.response_of(s, a).ok()?))
                                         .map(fmt::sci)
                                         .unwrap_or_else(|| "-".into())
                                 } else {
@@ -531,11 +546,17 @@ impl App {
                                 if fl.is_empty() || fl == "manual" {
                                     ui.label(v);
                                 } else {
-                                    ui.colored_label(Color32::YELLOW, v).on_hover_text(fl);
+                                    ui.colored_label(Color32::YELLOW, v).on_hover_text(&fl);
+                                }
+                                if fl.is_empty() || fl == "manual" {
+                                    ui.label(fl);
+                                } else {
+                                    ui.colored_label(Color32::YELLOW, fl);
                                 }
                             }
                             _ => {
                                 ui.label("ND");
+                                ui.colored_label(Color32::YELLOW, "ND");
                             }
                         }
                     }

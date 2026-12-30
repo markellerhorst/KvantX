@@ -23,7 +23,7 @@ The Savitzky-Golay smoothing and slope of the adaptive peak finder use fixed coe
 Trapezoid rule on retention times in minutes, boundaries interpolated linearly, area multiplied by 60 to give intensity times seconds. Duplicate times have no width. A window that extends beyond the data is clipped to the measured interval. The linear baseline joins the measured endpoints of that clipped interval. The checked API returns raw area, baseline contribution and corrected area separately, with explicit errors for invalid intervals, invalid traces and insufficient overlap. Negative corrected areas are preserved. The compatibility API returns zero for errors. The model assumes a straight baseline between endpoints and cannot resolve coeluting peaks or curved background.
 
 ## Calibration
-Linear fits use centered coordinates and weights of 1, 1/x or 1/x². Inverse weighting requires positive concentrations. The application excludes blank samples from the fit. Residuals are observed minus predicted response. R² alone does not establish calibration quality. Reported concentrations are restricted to the fitted range, with out-of-range estimates used for flags only. Replicate sample SD uses n−1 and CV is undefined at zero mean. These calculations require independent laboratory validation.
+Linear fits use centered coordinates and weights of 1, 1/x or 1/x². Inverse weighting requires positive concentrations. The application excludes blank samples from the fit. Residuals are observed minus predicted response. R² alone does not establish calibration quality. The Results matrix displays flagged extrapolated estimates for inspection. Other concentration reporting remains restricted to the fitted range. Replicate sample SD uses n−1 and CV is undefined at zero mean. These calculations require independent laboratory validation.
 
 An optional internal standard uses the quantifier area of another target in the
 same file. The calibration response is analyte area divided by internal-standard
@@ -42,6 +42,10 @@ correction. Negative blank responses are considered unsuitable for this rule.
 Negative corrected responses are retained and flagged. Raw,
 blank and corrected responses are included in result CSV exports. The rule is
 stored in project settings.
+
+The Results matrix and CSV `calc_conc` column include finite extrapolated
+concentrations with an outside-calibration-range warning in `flags`. These values require particular caution.
+Each target has a corresponding flags column, including in the copied matrix.
 
 ## Peak detector limitations
 The legacy method uses a 5% apex threshold and local rises. The adaptive method uses smoothing, prominence and derivative thresholds. Flat tops can shift the selected apex, unresolved shoulders may merge, and edge peaks may lack sufficient context. Missing scans are bridged during resampling, so long gaps can distort boundaries. Neither method establishes chemical identity. Review boundaries for asymmetric peaks, drift and interference.

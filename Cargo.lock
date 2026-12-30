@@ -1054,7 +1054,7 @@ dependencies = [
 
 [[package]]
 name = "kvantx"
-version = "0.4.3"
+version = "0.4.12"
 dependencies = [
  "eframe",
  "egui_plot",

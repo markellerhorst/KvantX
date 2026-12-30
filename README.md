@@ -28,7 +28,11 @@ or **concentrations from standard curves** measured in the same project. Integra
 - Optional internal-standard response ratios and mean-of-all-blanks subtraction. Blank subtraction is off by default; raw, blank and corrected responses are exported.
 - Precursor-aware MS2 extraction checks isolation windows when available and uses a configurable fallback window.
 - Dockable panels (files, chromatogram, compound information, MS2 spectrum), light / dark / system theme, savable window layouts, zoom with Ctrl +/-/0
-- Hover read-out, zoom box, panning, quick extracted-ion chromatogram for any m/z; export of figures (PNG, SVG) and data (CSV)
+- Hover read-out, shared plot navigation, quick extracted-ion chromatogram for any m/z, and export of figures (PNG, SVG) and data (CSV). The editable chromatogram shows the integrated area in amber with the target name in the legend. Boundary reset and extraction details sit beside the boundary and reason controls.
+
+All plots support dragging down-right to zoom into a rectangle and up-left to reset. Dragging beyond the plot edge gradually expands the view. Scroll over the plot to zoom around the cursor. Scroll or drag on an axis to move along it, or hold Shift while scrolling or dragging to zoom that axis. Click the integrated-area legend entry to hide or show its fill.
+
+Chromatogram legends stay in the upper-right corner of the plot and use the same font size as the retention-time axis label.
 - Calibration residuals can be saved from their right-click menu. The displayed MS2 scan is marked on the chromatogram, and the marker is omitted from figure exports.
 - Arrow keys navigate files or scans and repeat when held.
 - Undo / redo, versioned `.kvantx` projects (see [Project format](docs/PROJECT_FORMAT.md)) that store input hashes, settings, manual changes with reasons and the processing history, and can embed the raw files
@@ -64,14 +68,16 @@ Thermo import is therefore **conversion-backed**, not native RAW parsing; mzML f
 
 The results CSV uses comma separators, quoted text where needed, UTF-8 with a BOM and one header row. Settings and calibration parameters are included as columns. Spreadsheet installations configured for a different list separator may require selecting comma in their CSV import dialog.
 
+`calc_conc` includes finite extrapolated concentrations. Check `flags` for `outside cal range` before using those estimates.
+
 QC is a sample classification. QC files are processed like unknowns and are excluded from calibration fits. Dedicated QC acceptance rules and trend monitoring are not implemented.
 
-**Target table** (`name,rt_min,ions`; header optional): `rt_min` in minutes or `n/a` (strongest peak of the run); `ions` are MS2 product ions separated by `;`, the **first is the quantifier**;
-an optional `p:<m/z>` gives the MS1 precursor.
+**Target table** (`name,rt_min,precursor_ion,product_ions`): `rt_min` is in minutes or
+`n/a`. The `precursor_ion` column contains the precursor m/z. Product ions are separated
+by `;`, with the **quantifier first**. Leave `precursor_ion` empty if unavailable.
 ```csv
-name,rt_min,ions
-Morphine,n/a,286.14;201.07;165.05;p:286.1438
-Codeine,3.2,300.16;215.10;165.05;p:300.1594
+name,rt_min,precursor_ion,product_ions
+Antipyrine,25.95,189.1019,161.1072;131.0732;59.0500
 ```
 
 Settings (tolerance, RT window, methods, signal, zoom) are remembered for the next session and saved in every project; they can also be saved to a separate file and reset to the defaults (*Settings* menu).

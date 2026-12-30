@@ -12,9 +12,21 @@ use crate::formats::svg::{SvgPlot, SvgVLine};
 use crate::gui::plotting::{self, Boundary, Hover, Series};
 use crate::support::fmt;
 use eframe::egui::{self, Color32, PointerButton, RichText};
-use egui_plot::{
-    Legend, Line, Plot, PlotBounds, PlotPoint, PlotPoints, Points, Polygon, Text, VLine,
-};
+use egui_plot::{Corner, Legend, Line, Plot, PlotPoint, PlotPoints, Points, Text, VLine};
+
+const INTEGRATION_COLOR: Color32 = Color32::from_rgb(238, 164, 54);
+
+/// Keep the plot within its pane even when a toolbar widget requests extra width.
+fn chromatogram_legend(ui: &egui::Ui) -> (f32, Legend) {
+    let right = ui.max_rect().right().min(ui.clip_rect().right());
+    let width = (right - ui.cursor().left()).max(1.0);
+    (
+        width,
+        Legend::default()
+            .position(Corner::RightTop)
+            .text_style(egui::TextStyle::Body),
+    )
+}
 
 impl App {
     // ---------------- UI ----------------
@@ -32,9 +44,13 @@ impl App {
         let tmz = self.trace_mz(a);
         let capturing = self.capture.is_some();
         let reset_now = std::mem::take(&mut self.reset_chrom);
-        let alt = ui.input(|i| i.modifiers.alt);
-        let mut zoom_c = self.zoom_chrom;
         let mut reset_req = false;
+        let footer_id = ui.make_persistent_id("xic_footer_height");
+        let footer_height = ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(footer_id))
+            .unwrap_or(110.0);
+        let footer_start;
         {
             let sm = &self.samples[s];
             let c = &sm.cells[a];
@@ -66,15 +82,22 @@ impl App {
             let scan_of = |f: usize, l: u8, t: f64| {
                 plotting::scan_info_at(&self.samples[f].data, l, t - self.samples[f].rt_shift)
             };
-            ui.weak("drag a box = zoom · grab a boundary line to move it · click = pin the scan · right-click = menu");
+            ui.weak("Drag down-right = zoom · up-left = reset · wheel = zoom · grab a boundary to move it");
             let plot_style = enlarge_plot_fonts(ui);
+            let (plot_width, legend) = chromatogram_legend(ui);
+            let plot_id = ui.make_persistent_id("xic");
+            let area_name = format!("Integrated Area for {}", self.analytes[a].name);
             let mut plot = rtplot!(
                 Plot::new("xic")
-                    .height((ui.available_height() - 85.0).max(1.0))
+                    .id(plot_id)
+                    .width(plot_width)
+                    .min_size(egui::vec2(1.0, 1.0))
+                    .height((ui.available_height() - footer_height).max(1.0))
                     .allow_drag(false)
                     .allow_boxed_zoom(false)
-                    .allow_scroll(!alt)
-                    .legend(Legend::default())
+                    .allow_scroll(false)
+                    .allow_zoom(false)
+                    .legend(legend)
                     .y_axis_label(if norm {
                         "Intensity (% of maximum)"
                     } else {
@@ -99,17 +122,12 @@ impl App {
                             .name("Displayed MS2"),
                     );
                 }
-                if c.found && !norm {
-                    pu.polygon(
-                        Polygon::new(
-                            "",
-                            PlotPoints::from(integration::shade(&sm.xics[a][0], c.start, c.end)),
-                        )
-                        .fill_color(Color32::from_rgba_unmultiplied(31, 119, 180, 60))
-                        .name("integrated"),
-                    );
-                }
                 if c.found {
+                    // Add an empty item directly so the legend can describe the separately painted fill.
+                    pu.add(
+                        Points::new(area_name.clone(), PlotPoints::from(Vec::<[f64; 2]>::new()))
+                            .color(INTEGRATION_COLOR),
+                    );
                     pu.vline(
                         VLine::new("start", c.start)
                             .color(Color32::DARK_GREEN)
@@ -144,11 +162,46 @@ impl App {
                         edit = Some((st, en));
                     }
                 }
-                let _ = zoom_pan!(pu, r, zoom_c, grab.is_some());
+                let _ = plotting::navigate(pu, grab.is_some());
                 if r.drag_stopped() {
                     stopped = true;
                 }
             });
+            footer_start = ui.cursor().top();
+            let area_visible =
+                egui_plot::PlotMemory::load(ui.ctx(), plot_id).is_none_or(|memory| {
+                    !memory
+                        .hidden_items
+                        .contains(&egui_plot::ItemId::new(&area_name))
+                });
+            if c.found && area_visible {
+                let outline = integration::shade(&sm.xics[a][0], c.start, c.end);
+                let color = Color32::from_rgba_unmultiplied(238, 164, 54, 95);
+                let scale = series[0].scale;
+                let position = |x, y| {
+                    pr.transform
+                        .position_from_point(&PlotPoint::new(x, y * scale))
+                };
+                let mut mesh = egui::Mesh::default();
+                for pair in outline[1..outline.len() - 1].windows(2) {
+                    let [x0, y0] = pair[0];
+                    let [x1, y1] = pair[1];
+                    let base = mesh.vertices.len() as u32;
+                    for p in [
+                        position(x0, 0.0),
+                        position(x0, y0),
+                        position(x1, y1),
+                        position(x1, 0.0),
+                    ] {
+                        mesh.colored_vertex(p, color);
+                    }
+                    mesh.add_triangle(base, base + 1, base + 2);
+                    mesh.add_triangle(base, base + 2, base + 3);
+                }
+                ui.painter()
+                    .with_clip_rect(pr.response.rect)
+                    .add(egui::Shape::mesh(mesh));
+            }
             clicked = pr.response.clicked() && !capturing;
             plot_x_label(ui, "Retention time (min)");
             let rect = plot_outer_rect(ui, pr.response.rect);
@@ -223,7 +276,6 @@ impl App {
                 self.pin_scan(h.file, h.rt);
             }
         }
-        self.zoom_chrom = zoom_c;
         if reset_req {
             self.reset_chrom = true;
             ui.ctx().request_repaint();
@@ -252,7 +304,8 @@ impl App {
         self.sync_reason_box(s, a);
         let multiple = self.shown().len() > 1;
         let mut reason_done = false;
-        ui.horizontal(|ui| {
+        let mut reset_manual = false;
+        ui.horizontal_wrapped(|ui| {
             if found {
                 ui.label("Start (min)");
                 let r1 = ui.add(dv_rt(&mut st).speed(0.01));
@@ -276,27 +329,27 @@ impl App {
                     ui.add(egui::TextEdit::singleline(&mut self.reason).desired_width(260.0));
                 reason_done = reason_box.lost_focus();
             }
+            let cell = &self.samples[s].cells[a];
+            reset_manual = ui
+                .add_enabled(
+                    cell.found || cell.manual,
+                    egui::Button::new("Use automatic boundaries"),
+                )
+                .clicked();
+            if let Some(sp) = &cell.specificity {
+                ui.weak(format!("Extraction: {}", sp.label()));
+            }
+            if cell.manual {
+                let note = if cell.reason.is_empty() {
+                    "Manual boundaries (no reason recorded)".to_string()
+                } else {
+                    format!("Manual boundaries. Reason: {}", cell.reason)
+                };
+                ui.weak(note);
+            }
         });
-        if let Some(sp) = self
-            .samples
-            .get(s)
-            .and_then(|sm| sm.cells.get(a))
-            .and_then(|c| c.specificity.as_ref())
-        {
-            ui.weak(format!("Extraction: {}", sp.label()));
-        }
         if reason_done {
             self.set_reason(s, a);
-        }
-        if let Some(cell) = self.samples.get(s).and_then(|sm| sm.cells.get(a))
-            && cell.manual
-        {
-            let note = if cell.reason.is_empty() {
-                "Manual boundaries (no reason recorded)".to_string()
-            } else {
-                format!("Manual boundaries. Reason: {}", cell.reason)
-            };
-            ui.weak(note);
         }
         if changed && st < en {
             self.apply_edit(s, a, st, en);
@@ -304,7 +357,7 @@ impl App {
         if done {
             self.commit(s, a);
         }
-        if found && ui.button("Reset to automatic boundaries").clicked() {
+        if reset_manual {
             self.push_undo("reset integration");
             self.audit.log(
                 "MANUAL_RESET",
@@ -357,6 +410,12 @@ impl App {
                     }
                 }
             };
+        }
+        let line = egui::TextStyle::Body.resolve(ui.style()).size;
+        let measured = (ui.cursor().top() - footer_start + 3.0 * line).max(3.0 * line);
+        if (measured - footer_height).abs() > 1.0 {
+            ui.ctx().data_mut(|d| d.insert_temp(footer_id, measured));
+            ui.ctx().request_repaint();
         }
     }
 
@@ -503,17 +562,18 @@ impl App {
         let mut csv_req: Option<(String, String)> = None;
         let capturing = self.capture.is_some();
         let reset_now = std::mem::take(&mut self.reset_chrom);
-        let alt = ui.input(|i| i.modifiers.alt);
-        let mut zoom_c = self.zoom_chrom;
         let mut reset_req = false;
         {
             let scan_of = |f: usize, l: u8, t: f64| {
                 plotting::scan_info_at(&self.samples[f].data, l, t - self.samples[f].rt_shift)
             };
-            ui.weak("drag a box = zoom · click = pin the nearest MS2 scan · right-click = menu");
+            ui.weak("Drag down-right = zoom · up-left = reset · wheel = zoom · click = pin MS2");
             let plot_style = enlarge_plot_fonts(ui);
+            let (plot_width, legend) = chromatogram_legend(ui);
             let mut plot = rtplot!(
                 Plot::new(id)
+                    .width(plot_width)
+                    .min_size(egui::vec2(1.0, 1.0))
                     .height(
                         (ui.available_height()
                             - if matches!(self.view, View::Tic | View::Bpc) {
@@ -525,8 +585,9 @@ impl App {
                     )
                     .allow_drag(false)
                     .allow_boxed_zoom(false)
-                    .allow_scroll(!alt)
-                    .legend(Legend::default())
+                    .allow_scroll(false)
+                    .allow_zoom(false)
+                    .legend(legend)
                     .y_axis_label(if norm {
                         "Intensity (% of maximum)"
                     } else {
@@ -554,8 +615,7 @@ impl App {
                 if let Some(h) = rt_hint {
                     pu.vline(VLine::new("expected RT", h).color(Color32::GRAY));
                 }
-                let r = pu.response().clone();
-                let _ = zoom_pan!(pu, r, zoom_c, false);
+                let _ = plotting::navigate(pu, false);
             });
             clicked = pr.response.clicked() && !capturing;
             plot_x_label(ui, "Retention time (min)");
@@ -685,7 +745,6 @@ impl App {
         if let Some((k, plot, rect, stem)) = export_req {
             self.do_export(k, plot, rect, &stem);
         }
-        self.zoom_chrom = zoom_c;
         if reset_req {
             self.reset_chrom = true;
             ui.ctx().request_repaint();
@@ -716,7 +775,7 @@ impl App {
     pub(crate) fn ui_chrom(&mut self, ui: &mut egui::Ui) {
         let cur = self.cur();
         let mut add_q = false;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("View:");
             ui.selectable_value(&mut self.view, View::Xic, "Target XICs");
             ui.selectable_value(&mut self.view, View::Tic, "TIC");

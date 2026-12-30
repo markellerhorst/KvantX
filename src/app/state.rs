@@ -353,8 +353,6 @@ pub struct App {
     pub(crate) reason_was_manual: bool,
     pub(crate) show_prefs: bool,
     pub(crate) reset_cal: bool,
-    pub(crate) zoom_chrom: Option<[f64; 2]>,
-    pub(crate) zoom_spec: Option<[f64; 2]>,
     pub(crate) reset_chrom: bool,
     pub(crate) reset_spec: bool,
     pub(crate) spec_last: Option<(usize, usize)>,

@@ -3,6 +3,44 @@
 mod common;
 
 #[test]
+fn csv_includes_flagged_extrapolated_concentrations() {
+    use kvantx::app::{Kind, Mode};
+
+    let mut app = common::app();
+    common::targets(&mut app);
+    for (i, level) in [1.0, 2.0, 4.0, 8.0].into_iter().enumerate() {
+        common::add(&mut app, i, 0.0, level);
+        if i < 3 {
+            app.samples[i].kind = Kind::Standard;
+            app.samples[i].cells[0].conc = level;
+        }
+    }
+    app.refit(0);
+    let expected = app.fits[0]
+        .unwrap()
+        .estimate(app.response_of(3, 0).unwrap())
+        .unwrap();
+    assert!(app.conc_of(3, 0).is_none());
+    let csv = app.results_csv();
+    let mut lines = csv.trim_start_matches('\u{feff}').lines();
+    let headers: Vec<_> = lines.next().unwrap().split(',').collect();
+    let row: Vec<_> = lines.nth(3).unwrap().split(',').collect();
+    assert_eq!(
+        row[headers.iter().position(|h| *h == "calc_conc").unwrap()],
+        format!("{expected:.4}")
+    );
+    assert!(row[headers.iter().position(|h| *h == "flags").unwrap()].contains("outside cal range"));
+
+    app.settings.mode = Mode::Areas;
+    let csv = app.results_csv();
+    let row: Vec<_> = csv.lines().last().unwrap().split(',').collect();
+    assert_eq!(
+        row[headers.iter().position(|h| *h == "calc_conc").unwrap()],
+        "n/a"
+    );
+}
+
+#[test]
 fn results_are_a_single_utf8_table_with_consistent_columns() {
     let mut app = common::app();
     common::targets(&mut app);

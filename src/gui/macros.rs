@@ -3,7 +3,12 @@
 /// Scientific-notation styling for every plot (axes + hover text).
 macro_rules! sciplot {
     ($p:expr) => {
-        $p.x_axis_formatter(|m, _| fmt::sci(m.value))
+        $p.allow_drag(false)
+            .allow_axis_zoom_drag(false)
+            .allow_boxed_zoom(false)
+            .allow_scroll(false)
+            .allow_zoom(false)
+            .x_axis_formatter(|m, _| fmt::sci(m.value))
             .y_axis_formatter(|m, _| fmt::sci3(m.value))
             .y_axis_min_width(85.0)
             .label_formatter(|hover| {
@@ -35,6 +40,7 @@ macro_rules! sciplot {
 macro_rules! rtplot {
     ($p:expr, $norm:expr) => {{
         let mut p = $p
+            .allow_axis_zoom_drag(false)
             .x_axis_formatter(|m, _| format!("{:.2}", m.value))
             .y_axis_formatter(move |m, _| {
                 if $norm {
@@ -60,6 +66,7 @@ macro_rules! rtplot {
 macro_rules! mzplot {
     ($p:expr, $norm:expr) => {{
         let mut p = $p
+            .allow_axis_zoom_drag(false)
             .x_axis_formatter(|m, _| fmt::axis_mz(m.value, m.step_size))
             .y_axis_formatter(move |m, _| {
                 if $norm {
@@ -143,84 +150,6 @@ macro_rules! draw_series {
     }};
 }
 
-/// Mouse navigation of a plot: drag a box with the left button to zoom to it, Shift+left-drag or middle-drag pans,
-/// Alt+wheel scales the y axis and Shift+Alt+wheel the x axis (about the cursor). Everything only reacts while the pointer is
-/// inside the data area of the plot. `$blocked`: true while the left button is busy with something else (moving a boundary).
-/// Evaluates to true when the view was zoomed by a box.
-macro_rules! zoom_pan {
-    ($pu:ident, $r:ident, $zoom:ident, $blocked:expr) => {{
-        let (alt, shift) = $r.ctx.input(|i| (i.modifiers.alt, i.modifiers.shift));
-        let mut zoomed = false;
-        let inside = $r.hovered()
-            && $pu
-                .pointer_coordinate()
-                .map(|p| plotting::in_view(&p, &$pu.plot_bounds()))
-                .unwrap_or(false);
-        if alt && inside {
-            let raw = $r.ctx.input(|i| i.smooth_scroll_delta());
-            let d = (if raw.y != 0.0 { raw.y } else { raw.x }) as f64;
-            if d != 0.0 {
-                if let Some(p) = $pu.pointer_coordinate() {
-                    let b = $pu.plot_bounds();
-                    let f = (-d * 0.003).exp();
-                    let (mut x0, mut x1, mut y0, mut y1) =
-                        (b.min()[0], b.max()[0], b.min()[1], b.max()[1]);
-                    if shift {
-                        let (n0, n1) = plotting::scale_range(x0, x1, p.x, f);
-                        x0 = n0;
-                        x1 = n1;
-                    } else {
-                        let (n0, n1) = plotting::scale_range(y0, y1, p.y, f);
-                        y0 = n0;
-                        y1 = n1;
-                    }
-                    $pu.set_plot_bounds(PlotBounds::from_min_max([x0, y0], [x1, y1]));
-                }
-            }
-        }
-        if $r.dragged_by(PointerButton::Middle)
-            || ($r.dragged_by(PointerButton::Primary) && shift && !alt)
-        {
-            let d = $pu.pointer_coordinate_drag_delta();
-            $pu.translate_bounds(-d);
-        } else if let Some(p) = $pu.pointer_coordinate() {
-            let b0 = $pu.plot_bounds();
-            let cp = [
-                p.x.max(b0.min()[0]).min(b0.max()[0]),
-                p.y.max(b0.min()[1]).min(b0.max()[1]),
-            ];
-            if $r.drag_started_by(PointerButton::Primary) && !$blocked && plotting::in_view(&p, &b0)
-            {
-                $zoom = Some([p.x, p.y]);
-            }
-            if $r.dragged_by(PointerButton::Primary) {
-                if let Some(s0) = $zoom {
-                    let (x0, x1) = (s0[0].min(cp[0]), s0[0].max(cp[0]));
-                    let (y0, y1) = (s0[1].min(cp[1]), s0[1].max(cp[1]));
-                    $pu.polygon(
-                        Polygon::new(
-                            "",
-                            PlotPoints::from(vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]),
-                        )
-                        .fill_color(Color32::from_rgba_unmultiplied(100, 150, 255, 45))
-                        .stroke(egui::Stroke::new(1.5_f32, Color32::from_rgb(100, 150, 255))),
-                    );
-                }
-            }
-            if $r.drag_stopped() {
-                if let Some(s0) = $zoom.take() {
-                    let (xw, yw) = (b0.max()[0] - b0.min()[0], b0.max()[1] - b0.min()[1]);
-                    if let Some((lo, hi)) = plotting::zoom_box(s0, cp, xw, yw) {
-                        $pu.set_plot_bounds(PlotBounds::from_min_max(lo, hi));
-                        zoomed = true;
-                    }
-                }
-            }
-        }
-        zoomed
-    }};
-}
-
 /// Right-click menu of a plot: reset zoom, save as PNG / SVG, or one trace as a two-column CSV.
 macro_rules! export_menu {
     ($resp:expr, $what:expr, $out:ident, $names:expr) => {
@@ -229,8 +158,8 @@ macro_rules! export_menu {
                 $out = Some(ExportKind::Reset);
                 ui.close();
             }
-            ui.weak("drag a box = zoom · Shift/middle-drag = pan");
-            ui.weak("Alt+wheel = scale y · Shift+Alt+wheel = scale x");
+            ui.weak("Drag down-right = zoom · up-left = reset");
+            ui.weak("Wheel on axis = scroll · Shift+wheel on axis = zoom · wheel on plot = zoom");
             ui.separator();
             if ui.button(format!("Save {} as PNG…", $what)).clicked() {
                 $out = Some(ExportKind::Png);
