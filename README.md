@@ -32,6 +32,8 @@ or **concentrations from standard curves** measured in the same project. Integra
 
 All plots support dragging down-right to zoom into a rectangle and up-left to reset. Dragging beyond the plot edge gradually expands the view. Scroll over the plot to zoom around the cursor. Scroll or drag on an axis to move along it, or hold Shift while scrolling or dragging to zoom that axis. Click the integrated-area legend entry to hide or show its fill.
 
+The rectangle follows the pointer directly. When dragged outside the plot, the view expands at one-third of the original edge-expansion speed.
+
 Chromatogram legends stay in the upper-right corner of the plot and use the same font size as the retention-time axis label.
 - Calibration residuals can be saved from their right-click menu. The displayed MS2 scan is marked on the chromatogram, and the marker is omitted from figure exports.
 - Arrow keys navigate files or scans and repeat when held.

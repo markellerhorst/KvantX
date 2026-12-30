@@ -1,13 +1,16 @@
 # Changelog
 
+## [0.4.14] - Beta
+
+- Keep zoom rectangles under the mouse and restore normal axis dragging. The view expands more slowly when dragging beyond the plot edge.
+
 ## [0.4.12] - Beta
 
 - Match chromatogram legend text size to the retention-time axis label.
 
 ## [0.4.11] - Beta
 
-- Keep chromatogram legends anchored in the upper-right corner and fit plots to the pane width.
-- Wrap the chromatogram toolbar when the pane is narrow.
+- Keep chromatogram legends in the upper-right corner and fit the toolbar and plot to narrow panes.
 
 ## [0.4.10] - Beta
 
@@ -20,26 +23,23 @@
 
 ## [0.4.8] - Beta
 
-- Reserve three text lines below the chromatogram footer.
+- Leave more space below chromatogram controls and notes to keep them visible.
 - Show the amber legend entry as `Integrated Area for [target name]`.
-- Add axis dragging to shared plot navigation and scale integration highlighting in normalized views.
+- Support axis dragging and show integration highlighting in normalized views.
 
 ## [0.4.7] - Beta
 
-- Unify rectangle, wheel and axis navigation across chromatogram, spectrum, calibration and residual plots.
-- Gradually expand the view when dragging beyond plot edges and reset with an up-left rectangle.
-- Measure the chromatogram footer to keep controls and notes visible.
+- Use consistent zoom and scroll controls across chromatogram, spectrum, calibration and residual plots. Drag down-right to zoom and up-left to reset.
 
 ## [0.4.6] - Beta
 
-- Slow wheel-based zoom and prevent wheel zoom while selecting a rectangle.
-- Move automatic-boundary controls and extraction notes beside the boundary fields.
+- Slow wheel zoom and prevent it from interrupting rectangle selection.
+- Place automatic-boundary controls and extraction notes beside the boundary fields.
 - Distinguish integrated areas with amber highlighting and a legend entry.
 
 ## [0.4.5] - Beta
 
-- Render integration highlighting as a continuous, uniform fill.
-- Move the automatic-boundary control above the plot.
+- Show a continuous integration highlight.
 - Display extrapolated concentrations and per-target flags in the Results matrix and copied table.
 - Use `precursor_ion` as the target-table column name and update the example table.
 

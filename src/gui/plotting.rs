@@ -112,7 +112,7 @@ pub(crate) fn navigate(plot: &mut egui_plot::PlotUi<'_>, blocked: bool) -> bool 
     if let Some(p) = pointer {
         if response.dragged_by(PointerButton::Primary) && start.is_some() && !blocked {
             // Expand gradually at the edge while the pointer is outside the data frame.
-            let step = (f64::from(dt).min(0.05) * 0.45).exp();
+            let step = (f64::from(dt).min(0.05) * 0.45 / 3.0).exp();
             let (mut x0, mut x1, mut y0, mut y1) = (lo[0], hi[0], lo[1], hi[1]);
             if p.x < frame.left() {
                 x0 = x1 - xw * step;
